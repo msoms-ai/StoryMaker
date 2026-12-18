@@ -1,9 +1,21 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useLanguage } from '../context/LanguageContext';
 import { Info, ShieldCheck, HeartHandshake, PhoneCall, ArrowRight, ArrowLeft, Send, CheckCircle2, BookOpen, Users, Sparkles, AlertTriangle } from 'lucide-react';
 
 export function AboutPage({ setCurrentView }) {
   const { lang, t } = useLanguage();
+  const [liveStats, setLiveStats] = useState(null);
+
+  useEffect(() => {
+    fetch('/api/statistics')
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.success && data.stats) {
+          setLiveStats(data.stats);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   return (
     <div className={`max-w-4xl mx-auto px-4 py-8 ${lang === 'ar' ? 'font-arabic' : ''}`}>
@@ -56,17 +68,23 @@ export function AboutPage({ setCurrentView }) {
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-4 border-t border-slate-200 dark:border-slate-800">
           <div className="p-4 rounded-2xl bg-slate-100 dark:bg-slate-900 text-center">
             <BookOpen className="w-6 h-6 mx-auto mb-2 text-amber-500" />
-            <div className="text-2xl font-black text-slate-900 dark:text-white">1,250+</div>
+            <div className="text-2xl font-black text-slate-900 dark:text-white">
+              {liveStats ? (liveStats.publishedStories ?? liveStats.totalStories ?? 0) : '—'}
+            </div>
             <div className="text-xs text-slate-500 font-bold">{lang === 'ar' ? 'قصة منشورة' : 'Stories Published'}</div>
           </div>
           <div className="p-4 rounded-2xl bg-slate-100 dark:bg-slate-900 text-center">
             <Users className="w-6 h-6 mx-auto mb-2 text-indigo-500" />
-            <div className="text-2xl font-black text-slate-900 dark:text-white">45,000+</div>
-            <div className="text-xs text-slate-500 font-bold">{lang === 'ar' ? 'قارئ نشط' : 'Active Readers'}</div>
+            <div className="text-2xl font-black text-slate-900 dark:text-white">
+              {liveStats ? (liveStats.totalUsers ?? 0) : '—'}
+            </div>
+            <div className="text-xs text-slate-500 font-bold">{lang === 'ar' ? 'حساب مسجل' : 'Registered Accounts'}</div>
           </div>
           <div className="p-4 rounded-2xl bg-slate-100 dark:bg-slate-900 text-center">
             <Sparkles className="w-6 h-6 mx-auto mb-2 text-rose-500" />
-            <div className="text-2xl font-black text-slate-900 dark:text-white">8</div>
+            <div className="text-2xl font-black text-slate-900 dark:text-white">
+              {liveStats ? (liveStats.categoriesCount ?? '—') : '—'}
+            </div>
             <div className="text-xs text-slate-500 font-bold">{lang === 'ar' ? 'تصنيفات عالمية' : 'Curated Categories'}</div>
           </div>
           <div className="p-4 rounded-2xl bg-slate-100 dark:bg-slate-900 text-center">
@@ -413,7 +431,7 @@ export function UpdatesPage({ setCurrentView }) {
               {lang === 'ar' ? 'التحديثات والإصدارات' : 'Platform Updates & Releases'}
             </h2>
             <p className="text-sm text-slate-500">
-              {lang === 'ar' ? 'تعرف على أحدث الميزات المضافة لمنصة صانع القصص' : 'Discover the latest features added to the StoryMaker platform'}
+              {lang === 'ar' ? 'تعرف على أحدث الميزات المضافة لمنصة قصص' : 'Discover the latest features added to the Qisas platform'}
             </p>
           </div>
         </div>
@@ -445,6 +463,246 @@ export function UpdatesPage({ setCurrentView }) {
               <li>{lang === 'ar' ? 'نظام العضويات، الباقات، ولوحة تحكم المشرفين.' : 'Membership system, packages, and admin dashboard.'}</li>
             </ul>
           </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function PrivacyPage({ setCurrentView }) {
+  const { lang, t } = useLanguage();
+
+  return (
+    <div className={`max-w-4xl mx-auto px-4 py-8 ${lang === 'ar' ? 'font-arabic' : ''}`}>
+      <button
+        onClick={() => setCurrentView('landing')}
+        className="inline-flex items-center gap-2 text-sm font-bold text-amber-600 dark:text-amber-400 mb-6 hover:underline"
+      >
+        {lang === 'ar' ? <ArrowRight className="w-4 h-4" /> : <ArrowLeft className="w-4 h-4" />}
+        {t('backToHomeBtn')}
+      </button>
+
+      <div className="glass-panel p-8 rounded-3xl space-y-6">
+        <div className="flex items-center gap-4">
+          <div className="w-14 h-14 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-lg">
+            <ShieldCheck className="w-8 h-8" />
+          </div>
+          <div>
+            <h2 className="text-3xl font-black text-slate-900 dark:text-white">
+              {lang === 'ar' ? 'سياسة الخصوصية وموافقة ولي الأمر' : 'Privacy Policy & Parental Consent'}
+            </h2>
+            <p className="text-sm text-slate-500">
+              {lang === 'ar' ? 'آخر تحديث: ديسمبر 2026 — منصة قصص (msoms.ai)' : 'Last updated: December 2026 — Qisas (msoms.ai)'}
+            </p>
+          </div>
+        </div>
+
+        <div className="space-y-4 text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+          {lang === 'ar' ? (
+            <>
+              <h3 className="text-lg font-black text-slate-900 dark:text-white">1. الحسابات للبالغين وموافقة ولي الأمر (دون 13 عاماً)</h3>
+              <p>
+                حسابات منصة قصص مخصصة للآباء والأوصياء القانونيين والمعلمين (18 عاماً فأكثر) لإدارة تجربة الأطفال (3–12 سنة). لا نجمع بيانات شخصية من الأطفال دون موافقة واضحة من ولي الأمر، ويمكن سحب هذه الموافقة في أي وقت عبر حذف الحساب أو مراسلتنا على support@msoms.ai.
+              </p>
+              <h3 className="text-lg font-black text-slate-900 dark:text-white">2. البيانات التي نجمعها وكيفية استخدامها</h3>
+              <p>
+                نجمع بيانات الحساب الأساسية (الاسم، البريد الإلكتروني، الدور، ورصيد القصص)، والقصص التي ينشئها المستخدمون، وسجلات الدفع عبر بوابة Ziina المعتمدة. لا نستخدم بيانات الأطفال أو أولياء الأمور للإعلانات المستهدفة أو البيع لأطراف ثالثة.
+              </p>
+              <h3 className="text-lg font-black text-slate-900 dark:text-white">3. معالجة الذكاء الاصطناعي والمدفوعات</h3>
+              <p>
+                تُعالج طلبات توليد النصوص والصور والأصوات عبر مزودي الذكاء الاصطناعي المعتمدين (مثل Google Gemini وGoogle Cloud Text-to-Speech) لتقديم الخدمة فقط. تتم معالجة المدفوعات حصرياً عبر بوابة Ziina المرخصة في دولة الإمارات العربية المتحدة، ولا نخزن بيانات البطاقات البنكية على خوادمنا.
+              </p>
+              <h3 className="text-lg font-black text-slate-900 dark:text-white">4. حقوقك: التصدير والحذف</h3>
+              <p>
+                يمكنك في أي وقت تصدير نسخة من بياناتك أو حذف حسابك نهائياً من صفحة «ملفي الشخصي»، أو التواصل معنا عبر support@msoms.ai.
+              </p>
+            </>
+          ) : (
+            <>
+              <h3 className="text-lg font-black text-slate-900 dark:text-white">1. Adult Account Holders & Parental Consent (Under-13)</h3>
+              <p>
+                Qisas accounts are intended exclusively for parents, legal guardians, and educators (18+) supervising children (ages 3–12). We do not knowingly collect personal data directly from children under 13 without clear parental/guardian consent. Consent can be withdrawn at any time by deleting your account or contacting support@msoms.ai.
+              </p>
+              <h3 className="text-lg font-black text-slate-900 dark:text-white">2. Data We Collect & How We Use It</h3>
+              <p>
+                We collect account details (name, email, role, story balance), user-created stories/uploads, and Ziina payment transaction references strictly to operate Qisas. We never use children's or parents' data for targeted advertising or sell personal data to third parties.
+              </p>
+              <h3 className="text-lg font-black text-slate-900 dark:text-white">3. AI & Payment Processors</h3>
+              <p>
+                Story prompts and narration requests are processed via Google Gemini and Google Cloud Text-to-Speech solely to generate your requested stories. Payments are processed exclusively via Ziina (UAE); Qisas does not store payment card numbers on its servers.
+              </p>
+              <h3 className="text-lg font-black text-slate-900 dark:text-white">4. Your Rights: Data Export & Deletion</h3>
+              <p>
+                You may export your data (JSON) or permanently delete your account at any time from your Profile page, or email support@msoms.ai for assistance.
+              </p>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function TermsPage({ setCurrentView }) {
+  const { lang, t } = useLanguage();
+
+  return (
+    <div className={`max-w-4xl mx-auto px-4 py-8 ${lang === 'ar' ? 'font-arabic' : ''}`}>
+      <button
+        onClick={() => setCurrentView('landing')}
+        className="inline-flex items-center gap-2 text-sm font-bold text-amber-600 dark:text-amber-400 mb-6 hover:underline"
+      >
+        {lang === 'ar' ? <ArrowRight className="w-4 h-4" /> : <ArrowLeft className="w-4 h-4" />}
+        {t('backToHomeBtn')}
+      </button>
+
+      <div className="glass-panel p-8 rounded-3xl space-y-6">
+        <div className="flex items-center gap-4">
+          <div className="w-14 h-14 rounded-2xl bg-amber-500 text-white flex items-center justify-center shadow-lg">
+            <HeartHandshake className="w-8 h-8" />
+          </div>
+          <div>
+            <h2 className="text-3xl font-black text-slate-900 dark:text-white">
+              {lang === 'ar' ? 'الشروط والأحكام' : 'Terms of Service'}
+            </h2>
+            <p className="text-sm text-slate-500">
+              {lang === 'ar' ? 'آخر تحديث: ديسمبر 2026 — منصة قصص (msoms.ai)' : 'Last updated: December 2026 — Qisas (msoms.ai)'}
+            </p>
+          </div>
+        </div>
+
+        <div className="space-y-4 text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+          {lang === 'ar' ? (
+            <>
+              <h3 className="text-lg font-black text-slate-900 dark:text-white">1. الأهلية وإشراف البالغين</h3>
+              <p>
+                بإنشاء حساب على منصة قصص، فإنك تقر بأنك بالغ (18 سنة فأكثر) بصفتك ولي أمر أو وصي قانوني أو معلم، وأنك مسؤول عن الإشراف على استخدام الأطفال للمنصة ومراجعة القصص قبل نشرها.
+              </p>
+              <h3 className="text-lg font-black text-slate-900 dark:text-white">2. سلامة المحتوى والاستخدام المقبول</h3>
+              <p>
+                يجب أن تكون جميع النصوص والملفات المرفوعة مناسبة للأطفال (3–12 سنة) وخالية من العنف أو الكراهية أو المحتوى غير اللائق. تحتفظ إدارة قصص بحق إزالة أي محتوى مخالف أو تعليق الحسابات المخالفة. للإبلاغ عن أي محتوى: support@msoms.ai.
+              </p>
+              <h3 className="text-lg font-black text-slate-900 dark:text-white">3. باقات القصص والرصيد</h3>
+              <p>
+                تُباع الباقات بعدد القصص (20 قصة / 29 درهم، 50 قصة / 59 درهم، 100 قصة / 99 درهم) كشراء لمرة واحدة بدون اشتراك متكرر. يُخصم رصيد قصة واحدة فقط عند إتمام/نشر القصة؛ لا يتم خصم أي رصيد عند فشل التوليد.
+              </p>
+            </>
+          ) : (
+            <>
+              <h3 className="text-lg font-black text-slate-900 dark:text-white">1. Eligibility & Adult Supervision</h3>
+              <p>
+                By creating a Qisas account, you confirm you are an adult (18+) acting as a parent, legal guardian, or educator, and that you supervise children's use of the platform and review generated stories before sharing.
+              </p>
+              <h3 className="text-lg font-black text-slate-900 dark:text-white">2. Child Safety & Acceptable Use</h3>
+              <p>
+                All prompts, uploads, and published stories must be age-appropriate for children (ages 3–12) and free from violence, hate, or unsafe content. Qisas reserves the right to remove violating content or suspend accounts. Report concerns to support@msoms.ai.
+              </p>
+              <h3 className="text-lg font-black text-slate-900 dark:text-white">3. Story Packs & Balance</h3>
+              <p>
+                Story packs (20 stories / AED 29, 50 stories / AED 59, 100 stories / AED 99) are one-time purchases with no recurring subscription. One story is deducted only upon successful completion/publishing; failed generations do not deduct from your balance.
+              </p>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function RefundsPage({ setCurrentView }) {
+  const { lang, t } = useLanguage();
+
+  return (
+    <div className={`max-w-4xl mx-auto px-4 py-8 ${lang === 'ar' ? 'font-arabic' : ''}`}>
+      <button
+        onClick={() => setCurrentView('landing')}
+        className="inline-flex items-center gap-2 text-sm font-bold text-amber-600 dark:text-amber-400 mb-6 hover:underline"
+      >
+        {lang === 'ar' ? <ArrowRight className="w-4 h-4" /> : <ArrowLeft className="w-4 h-4" />}
+        {t('backToHomeBtn')}
+      </button>
+
+      <div className="glass-panel p-8 rounded-3xl space-y-6">
+        <div className="flex items-center gap-4">
+          <div className="w-14 h-14 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shadow-lg">
+            <CheckCircle2 className="w-8 h-8" />
+          </div>
+          <div>
+            <h2 className="text-3xl font-black text-slate-900 dark:text-white">
+              {lang === 'ar' ? 'سياسة الاسترجاع والإلغاء' : 'Refund & Cancellation Policy'}
+            </h2>
+            <p className="text-sm text-slate-500">
+              {lang === 'ar' ? 'آخر تحديث: ديسمبر 2026 — الدفع عبر Ziina' : 'Last updated: December 2026 — Payments via Ziina'}
+            </p>
+          </div>
+        </div>
+
+        <div className="space-y-4 text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+          {lang === 'ar' ? (
+            <>
+              <h3 className="text-lg font-black text-slate-900 dark:text-white">1. الأهلية للاسترجاع</h3>
+              <p>
+                يمكن طلب استرجاع كامل المبلغ خلال 14 يوماً من تاريخ الشراء عبر Ziina إذا لم يتم استخدام أي قصة من الباقة المشتراة. في حال حدوث خصم متكرر أو خطأ تقني، يتم استرداد المبلغ أو تعويض الرصيد فوراً.
+              </p>
+              <h3 className="text-lg font-black text-slate-900 dark:text-white">2. إخفاقات التوليد</h3>
+              <p>
+                إذا فشل توليد أي قصة بسبب خطأ تقني، لا يتم خصم القصة من رصيدك. وفي حال خصمها بالخطأ، يرجى تزويدنا برقم مرجع الخطأ عبر support@msoms.ai لإعادتها فوراً.
+              </p>
+              <h3 className="text-lg font-black text-slate-900 dark:text-white">3. كيفية طلب الاسترجاع</h3>
+              <p>
+                تواصل معنا على support@msoms.ai مع ذكر البريد الإلكتروني المسجل وتاريخ العملية، وسيتم الرد ومعالجة الطلب خلال 3–5 أيام عمل إلى وسيلة الدفع الأصلية عبر Ziina.
+              </p>
+            </>
+          ) : (
+            <>
+              <h3 className="text-lg font-black text-slate-900 dark:text-white">1. Refund Eligibility</h3>
+              <p>
+                Full refunds are available within 14 days of purchase via Ziina if no stories from the purchased pack have been used. Duplicate charges or technical billing errors are refunded in full.
+              </p>
+              <h3 className="text-lg font-black text-slate-900 dark:text-white">2. Failed Generations</h3>
+              <p>
+                Failed story generations do not deduct from your story balance. If a technical error ever causes an unintended deduction, contact support@msoms.ai with your error reference ID for immediate restoration.
+              </p>
+              <h3 className="text-lg font-black text-slate-900 dark:text-white">3. How to Request a Refund</h3>
+              <p>
+                Email support@msoms.ai with your registered email and transaction date. Approved refunds are processed back to your original payment method via Ziina within 3–5 business days.
+              </p>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function NotFoundPage({ setCurrentView }) {
+  const { lang } = useLanguage();
+
+  return (
+    <div className={`max-w-xl mx-auto px-4 py-16 text-center ${lang === 'ar' ? 'font-arabic' : ''}`}>
+      <div className="glass-panel p-10 rounded-3xl space-y-6">
+        <div className="text-6xl font-black text-amber-500">404</div>
+        <h2 className="text-2xl font-black text-slate-900 dark:text-white">
+          {lang === 'ar' ? 'الصفحة غير موجودة' : 'Page Not Found'}
+        </h2>
+        <p className="text-sm text-slate-500 dark:text-slate-400">
+          {lang === 'ar'
+            ? 'عذراً، الرابط الذي تحاول زيارته غير متوفر أو تم نقله.'
+            : 'Sorry, the page you are looking for does not exist or has been moved.'}
+        </p>
+        <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+          <button
+            onClick={() => setCurrentView('landing')}
+            className="px-6 py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-sm shadow-lg"
+          >
+            {lang === 'ar' ? 'العودة للرئيسية' : 'Go Home'}
+          </button>
+          <button
+            onClick={() => setCurrentView('stories-list')}
+            className="px-6 py-3 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-bold text-sm"
+          >
+            {lang === 'ar' ? 'تصفح المكتبة' : 'Browse Library'}
+          </button>
         </div>
       </div>
     </div>

@@ -19,6 +19,15 @@ export default function ShareStoryModal({ isOpen, onClose, story, lang = 'ar' })
   const videoPollIntervalRef = useRef(null);
   const printContainerRef = useRef(null);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape' && onClose) onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
   // Check initial video status when opening modal
   useEffect(() => {
     if (!isOpen || !story) return;
@@ -155,7 +164,7 @@ export default function ShareStoryModal({ isOpen, onClose, story, lang = 'ar' })
     ? (story.name[lang] || story.name.ar || story.name.en)
     : story.name) || story.title || (lang === 'ar' ? 'قصة تفاعلية' : 'Interactive Story');
 
-  const shareUrl = `${window.location.origin}/?story=${encodeURIComponent(storyId)}`;
+  const shareUrl = `${window.location.origin}/story/${encodeURIComponent(storyId)}`;
   const shareText = lang === 'ar'
     ? `اقرأ قصة "${storyTitle}" الرائعة والمصورة على منصة قصص للذكاء الاصطناعي:`
     : `Read the illustrated story "${storyTitle}" on Qisas AI Platform:`;

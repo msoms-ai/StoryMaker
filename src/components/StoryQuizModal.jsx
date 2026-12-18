@@ -44,6 +44,15 @@ export default function StoryQuizModal({ isOpen, onClose, story, onRetakeSuccess
   const [showReview, setShowReview] = useState(false);
   const [loadError, setLoadError] = useState(null);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape' && onClose) onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
   // Fetch 10 randomized quiz questions
   const loadQuiz = useCallback(() => {
     if (!story?.id) return;

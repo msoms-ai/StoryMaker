@@ -45,6 +45,9 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
   const [genProgressIndex, setGenProgressIndex] = useState(0);
   const [totalGenSlides, setTotalGenSlides] = useState(5);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [genError, setGenError] = useState(null);
+  const [confirmSpend, setConfirmSpend] = useState(false);
+  const pollIntervalRef = useRef(null);
   const [draftStory, setDraftStory] = useState(() => {
     const d = sessionStorage.getItem('wizard_draftStory');
     return d ? JSON.parse(d) : null;
@@ -208,7 +211,22 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
     return user.username || (user.email ? user.email.split('@')[0] : (lang === 'ar' ? 'مؤلف مجهول' : 'Anonymous Author'));
   };
 
+  // Clean up any active polling interval on unmount
+  useEffect(() => {
+    return () => {
+      if (pollIntervalRef.current) {
+        clearInterval(pollIntervalRef.current);
+        pollIntervalRef.current = null;
+      }
+    };
+  }, []);
+
   const handleApprovePlanStartFullGeneration = async () => {
+    if (pollIntervalRef.current) {
+      clearInterval(pollIntervalRef.current);
+      pollIntervalRef.current = null;
+    }
+    setGenError(null);
     setStep(5);
     setIsGenerating(true);
     setGenStage('text');
@@ -245,8 +263,14 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
       });
       const startData = await startRes.json();
       
-      if (!startData.success) {
-        throw new Error(startData.message || 'Failed to start generation');
+      if (!startRes.ok || !startData.success) {
+        setIsGenerating(false);
+        setGenError({
+          message: startData.message || (lang === 'ar' ? 'تعذر بدء إنشاء القصة.' : 'Failed to start story generation.'),
+          errorId: startData.errorId || null,
+          creditDeducted: false
+        });
+        return;
       }
       
       const { storyId, folderName } = startData;
@@ -254,51 +278,87 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
       // 2. Poll for status using clean URL-encoded storyId
       setGenStage('text');
       const pollQueryId = encodeURIComponent(storyId || folderName);
-      
-      const pollInterval = setInterval(async () => {
+      let consecutiveFailures = 0;
+
+      pollIntervalRef.current = setInterval(async () => {
         try {
           const statusRes = await fetch(`/api/stories/status/${pollQueryId}`);
-          const statusData = await statusRes.json();
-          
-          if (statusData.success) {
-             if (statusData.status === 'processing') {
-                if (statusData.stage) {
-                  const s = String(statusData.stage).toLowerCase();
-                  if (s.includes('voice')) setGenStage('voice');
-                  else if (s.includes('image')) setGenStage('image');
-                  else setGenStage('text');
-                }
-                if (statusData.slideIndex !== undefined) {
-                  setGenProgressIndex(statusData.slideIndex);
-                }
-                if (statusData.totalSlides && statusData.totalSlides > 0) {
-                  setTotalGenSlides(statusData.totalSlides);
-                }
-             } else if (statusData.status === 'completed') {
-                clearInterval(pollInterval);
-                setGenStage('finalize');
-                if (statusData.story) {
-                  setDraftStory(statusData.story);
-                }
-                setStep(6);
-                setIsGenerating(false);
-                setSelectedStoryId(folderName || storyId);
-             } else if (statusData.status === 'failed') {
-                clearInterval(pollInterval);
-                alert((lang === 'ar' ? 'فشل إنشاء القصة: ' : 'Generation failed: ') + (statusData.error || 'Unknown error'));
-                setIsGenerating(false);
-                setStep(0);
-             }
+          const statusData = await statusRes.json().catch(() => ({}));
+
+          if (!statusRes.ok || !statusData.success) {
+            consecutiveFailures += 1;
+            if (consecutiveFailures >= 5) {
+              clearInterval(pollIntervalRef.current);
+              pollIntervalRef.current = null;
+              setIsGenerating(false);
+              setGenError({
+                message: statusData.message || (lang === 'ar' ? 'انقطع الاتصال بحالة التوليد أو تعذر العور على المهمة.' : 'Lost connection to generation job or job not found.'),
+                errorId: statusData.errorId || null,
+                creditDeducted: false
+              });
+            }
+            return;
+          }
+
+          consecutiveFailures = 0;
+
+          if (statusData.status === 'processing' || statusData.status === 'queued') {
+            if (statusData.stage) {
+              const s = String(statusData.stage).toLowerCase();
+              if (s.includes('voice')) setGenStage('voice');
+              else if (s.includes('image')) setGenStage('image');
+              else setGenStage('text');
+            }
+            if (statusData.slideIndex !== undefined) {
+              setGenProgressIndex(statusData.slideIndex);
+            }
+            if (statusData.totalSlides && statusData.totalSlides > 0) {
+              setTotalGenSlides(statusData.totalSlides);
+            }
+          } else if (statusData.status === 'completed') {
+            clearInterval(pollIntervalRef.current);
+            pollIntervalRef.current = null;
+            setGenStage('finalize');
+            if (statusData.story) {
+              setDraftStory(statusData.story);
+            }
+            setStep(6);
+            setIsGenerating(false);
+            setSelectedStoryId(folderName || storyId);
+          } else if (statusData.status === 'failed') {
+            clearInterval(pollIntervalRef.current);
+            pollIntervalRef.current = null;
+            setIsGenerating(false);
+            setGenError({
+              message: statusData.error || (lang === 'ar' ? 'حدث خطأ غير متوقع أثناء توليد الصور أو الصوت.' : 'An unexpected error occurred while generating art or voice.'),
+              errorId: statusData.errorId || null,
+              creditDeducted: statusData.creditDeducted === true
+            });
           }
         } catch (err) {
           console.error("Polling error", err);
+          consecutiveFailures += 1;
+          if (consecutiveFailures >= 5) {
+            clearInterval(pollIntervalRef.current);
+            pollIntervalRef.current = null;
+            setIsGenerating(false);
+            setGenError({
+              message: lang === 'ar' ? 'تعذر الاتصال بالخادم لمتابعة التوليد.' : 'Unable to reach server while checking generation progress.',
+              errorId: null,
+              creditDeducted: false
+            });
+          }
         }
       }, 2000);
 
     } catch (err) {
       console.error(err);
       setIsGenerating(false);
-      alert('Error: ' + err.message);
+      setGenError({
+        message: err.message || (lang === 'ar' ? 'فشل بدء التوليد.' : 'Failed to start generation.'),
+        errorId: null,
+        creditDeducted: false
+      });
     }
   };
 
@@ -630,7 +690,17 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
             </div>
           </div>
           
-          <div className="flex justify-end pt-4 mt-6 border-t border-slate-200 dark:border-slate-800">
+          {/* Child-safety & moderation notice (A-4) */}
+          <div className="p-3.5 rounded-2xl bg-indigo-500/10 border border-indigo-500/30 text-xs text-slate-700 dark:text-slate-300 flex items-start gap-2.5 mt-4">
+            <Info className="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
+            <span>
+              {lang === 'ar'
+                ? 'سلامة الأطفال أولاً: يرجى التأكد من ملاءمة الفكرة والشخصيات للأطفال (3–12 سنة) وخلوها من العنف أو المحتوى غير اللائق. يمكنك الإبلاغ عن أي محتوى غير مناسب عبر support@msoms.ai.'
+                : 'Child Safety First: Please ensure your story idea and characters are appropriate for children (ages 3–12) and free from violence or unsuitable themes. Report any unsafe output via support@msoms.ai.'}
+            </span>
+          </div>
+
+          <div className="flex justify-end pt-4 mt-4 border-t border-slate-200 dark:border-slate-800">
             <button
               onClick={async () => {
                 setIsGeneratingText(true);
@@ -801,16 +871,18 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
             <h3 className={`text-2xl font-black text-slate-900 dark:text-white ${lang === 'ar' ? 'font-arabic' : ''}`}>
               {lang === 'ar' ? 'الخطوة 2: اختيار تصنيف القصة' : 'Step 2: Select Story Category'}
             </h3>
-            <button
-              type="button"
-              onClick={fetchCategories}
-              disabled={isRefreshingCategories}
-              className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-950/30 transition-all flex items-center gap-1.5 text-xs font-bold shadow-sm"
-              title={lang === 'ar' ? 'تحديث قائمة التصنيفات من لوحة التحكم' : 'Refresh categories list from admin panel'}
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${isRefreshingCategories ? 'animate-spin text-amber-500' : ''}`} />
-              <span>{lang === 'ar' ? 'تحديث' : 'Refresh'}</span>
-            </button>
+            {user?.role === 'Admin' && (
+              <button
+                type="button"
+                onClick={fetchCategories}
+                disabled={isRefreshingCategories}
+                className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-950/30 transition-all flex items-center gap-1.5 text-xs font-bold shadow-sm"
+                title={lang === 'ar' ? 'تحديث قائمة التصنيفات' : 'Refresh categories list'}
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isRefreshingCategories ? 'animate-spin text-amber-500' : ''}`} />
+                <span>{lang === 'ar' ? 'تحديث' : 'Refresh'}</span>
+              </button>
+            )}
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
             {categories.map((cat) => {
@@ -945,7 +1017,7 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
                 id="file-upload"
               />
               <label htmlFor="file-upload" className="cursor-pointer font-bold text-amber-600 hover:underline block text-base">
-                {lang === 'ar' ? 'اضغط هنا لاختيار ملف PDF أو WORD' : 'Click here to choose a PDF or WORD file'}
+                {lang === 'ar' ? 'اضغط هنا لاختيار ملف PDF أو TXT أو Word (الحد الأقصى 10 ميجابايت)' : 'Click here to choose a PDF, TXT, or Word file (Max 10 MB)'}
               </label>
 
               {fileName && (
@@ -958,14 +1030,31 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
           )}
 
           {inputMethod === 'link' && (
-            <input
-              type="url"
-              value={linkUrl}
-              onChange={(e) => setLinkUrl(e.target.value)}
-              placeholder="https://example.com/story.pdf"
-              className="w-full p-4 rounded-2xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500"
-            />
+            <div className="space-y-2">
+              <input
+                type="url"
+                value={linkUrl}
+                onChange={(e) => setLinkUrl(e.target.value)}
+                placeholder="https://example.com/story.pdf"
+                className="w-full p-4 rounded-2xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500"
+              />
+              <p className="text-xs text-amber-600 dark:text-amber-400 font-medium">
+                {lang === 'ar'
+                  ? 'تنبيه: استخدم فقط روابط عامة موثوقة ومناسبة للأطفال.'
+                  : 'Warning: Only paste trusted public URLs with child-safe content.'}
+              </p>
+            </div>
           )}
+
+          {/* Child-safety & moderation notice (A-4) */}
+          <div className="p-3.5 rounded-2xl bg-indigo-500/10 border border-indigo-500/30 text-xs text-slate-700 dark:text-slate-300 flex items-start gap-2.5">
+            <Info className="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
+            <span>
+              {lang === 'ar'
+                ? 'إرشاد السلامة: تأكد من ملاءمة النص المرفوع للأطفال (3–12 سنة) وخلوه من العنف أو المحتوى غير اللائق. للإبلاغ عن أي مخالفة: support@msoms.ai.'
+                : 'Safety Notice: Ensure uploaded text is suitable for children (ages 3–12) and free from violence or inappropriate themes. Report issues to support@msoms.ai.'}
+            </span>
+          </div>
 
           <div className="flex justify-between pt-4">
             <button
@@ -1206,6 +1295,53 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
                 ))}
               </div>
 
+              {/* Cost & Balance Confirmation Box (A-3) */}
+              <div className="p-4 rounded-2xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                  <span className="font-bold text-slate-800 dark:text-slate-200">
+                    {lang === 'ar' ? 'تكلفة التوليد: 1 قصة (تُخصم فقط عند النشر/الاكتمال)' : 'Generation Cost: 1 story (deducted only on completion/publish)'}
+                  </span>
+                  <span className="font-black text-indigo-600 dark:text-indigo-400">
+                    {user?.role === 'Admin'
+                      ? (lang === 'ar' ? 'الرصيد: غير محدود' : 'Balance: Unlimited')
+                      : (lang === 'ar'
+                          ? `رصيدك الحالي: ${user?.freeStoriesLeft ?? 0} | المتبقي بعد التوليد: ${Math.max(0, (user?.freeStoriesLeft ?? 0) - 1)}`
+                          : `Current Balance: ${user?.freeStoriesLeft ?? 0} | Remaining After: ${Math.max(0, (user?.freeStoriesLeft ?? 0) - 1)}`)}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {lang === 'ar'
+                    ? 'القصص المجانية الترحيبية (5 قصص) وباقات القصص لا تنتهي صلاحيتها. في حال فشل التوليد لا يتم خصم أي رصيد.'
+                    : 'Starter free stories (5 stories) and purchased story packs do not expire. Failed generations never deduct from your balance.'}
+                </p>
+                {user?.role !== 'Admin' && (user?.freeStoriesLeft ?? 0) <= 0 ? (
+                  <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs font-bold flex items-center justify-between gap-2">
+                    <span>{lang === 'ar' ? 'رصيدك الحالي 0 قصص. يرجى شراء باقة للمتابعة.' : 'Your balance is 0 stories. Please purchase a story pack to continue.'}</span>
+                    <button
+                      type="button"
+                      onClick={() => setCurrentView('pricing')}
+                      className="px-3 py-1.5 rounded-lg bg-rose-600 text-white font-bold shrink-0"
+                    >
+                      {lang === 'ar' ? 'عرض الباقات' : 'View Packages'}
+                    </button>
+                  </div>
+                ) : (
+                  <label className="flex items-center gap-2.5 cursor-pointer text-xs font-bold text-slate-700 dark:text-slate-300">
+                    <input
+                      type="checkbox"
+                      checked={confirmSpend}
+                      onChange={(e) => setConfirmSpend(e.target.checked)}
+                      className="w-4 h-4 accent-amber-500 rounded"
+                    />
+                    <span>
+                      {lang === 'ar'
+                        ? 'أؤكد استخدام قصة واحدة من رصيدي لبدء توليد الصور والأصوات.'
+                        : 'I confirm using 1 story from my balance to generate AI art & voice.'}
+                    </span>
+                  </label>
+                )}
+              </div>
+
               <div className="flex justify-between pt-4 border-t border-slate-200 dark:border-slate-800">
                 <button
                   onClick={() => setStep(3)}
@@ -1215,7 +1351,12 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
                 </button>
                 <button
                   onClick={handleApprovePlanStartFullGeneration}
-                  className="px-8 py-3.5 rounded-xl bg-gradient-to-r from-amber-500 to-indigo-600 hover:from-amber-600 hover:to-indigo-700 text-white font-black text-sm sm:text-base transition-all shadow-lg flex items-center gap-2"
+                  disabled={!confirmSpend || (user?.role !== 'Admin' && (user?.freeStoriesLeft ?? 0) <= 0)}
+                  className={`px-8 py-3.5 rounded-xl text-white font-black text-sm sm:text-base transition-all shadow-lg flex items-center gap-2 ${
+                    !confirmSpend || (user?.role !== 'Admin' && (user?.freeStoriesLeft ?? 0) <= 0)
+                      ? 'bg-slate-400 cursor-not-allowed opacity-60'
+                      : 'bg-gradient-to-r from-amber-500 to-indigo-600 hover:from-amber-600 hover:to-indigo-700'
+                  }`}
                 >
                   <Check className="w-5 h-5 sm:w-6 sm:h-6" />
                   <span className="hidden sm:inline">{lang === 'ar' ? 'تأكيد الخطة وتوليد كافة الصور والأصوات بالذكاء الاصطناعي 🚀' : 'Confirm Plan & Generate AI Art & Voice 🚀'}</span>
@@ -1227,9 +1368,56 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
         </div>
       )}
 
-      {/* STEP 5: Creative AI Drawing & Voice Loading Screen with Completion Bar */}
+      {/* STEP 5: Creative AI Drawing & Voice Loading Screen with Completion Bar & Error Recovery */}
       {step === 5 && (
         <div className={`glass-panel p-12 rounded-3xl text-center space-y-8 animate-fade-in ${lang === 'ar' ? 'font-arabic' : ''}`}>
+          {genError ? (
+            <div className="max-w-lg mx-auto space-y-5 text-center">
+              <div className="w-16 h-16 mx-auto rounded-full bg-rose-500/15 text-rose-500 flex items-center justify-center">
+                <X className="w-8 h-8" />
+              </div>
+              <h3 className="text-2xl font-black text-slate-900 dark:text-white">
+                {lang === 'ar' ? 'تعذر إكمال توليد القصة' : 'Story Generation Could Not Complete'}
+              </h3>
+              <p className="text-sm font-medium text-rose-600 dark:text-rose-400 bg-rose-500/10 border border-rose-500/20 rounded-xl p-3">
+                {genError.message}
+              </p>
+              {genError.errorId && (
+                <p className="text-xs font-mono text-slate-500 dark:text-slate-400">
+                  {lang === 'ar' ? `مرجع الخطأ للدعم الفني: ${genError.errorId}` : `Support Reference ID: ${genError.errorId}`}
+                </p>
+              )}
+              <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                {lang === 'ar'
+                  ? 'لم يتم خصم أي رصيد قصة من حسابك، وتم الاحتفاظ بنص القصة وخطتها للمحاولة مرة أخرى.'
+                  : 'No story credit was deducted. Your reviewed text and scene plan have been preserved.'}
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={handleApprovePlanStartFullGeneration}
+                  className="px-6 py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-sm shadow-lg"
+                >
+                  {lang === 'ar' ? 'إعادة المحاولة الآن' : 'Retry Generation'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setGenError(null); setStep(4); }}
+                  className="px-5 py-3 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold text-sm"
+                >
+                  {lang === 'ar' ? 'العودة إلى خطة المشاهد' : 'Back to Scene Plan'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setGenError(null); setStep(3); }}
+                  className="px-5 py-3 rounded-xl bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-300 font-bold text-sm"
+                >
+                  {lang === 'ar' ? 'تعديل النص' : 'Edit Source Text'}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
           <div className="relative w-28 h-28 mx-auto flex items-center justify-center">
             <div className="absolute inset-0 rounded-full border-4 border-amber-500/20 border-t-amber-500 animate-spin"></div>
             <div className="w-20 h-20 rounded-full bg-gradient-to-tr from-amber-500 to-indigo-600 flex items-center justify-center text-white shadow-xl">
@@ -1331,6 +1519,8 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
               <span className="text-xs font-bold">{lang === 'ar' ? '3. السرد الصوتي' : '3. Narration'}</span>
             </div>
           </div>
+            </>
+          )}
         </div>
       )}
 

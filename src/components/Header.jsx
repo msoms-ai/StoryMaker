@@ -145,6 +145,14 @@ export default function Header({ currentView, setCurrentView }) {
                   </button>
 
                   <button
+                    onClick={() => { setUserDropdownOpen(false); setCurrentView('my-stories'); }}
+                    className={`w-full px-3 py-2 rounded-xl text-slate-700 dark:text-slate-200 hover:bg-amber-500/10 hover:text-amber-600 flex items-center gap-2 transition-colors ${lang === 'ar' ? 'text-right' : 'text-left'}`}
+                  >
+                    <BookOpen className="w-4 h-4 text-amber-500" />
+                    <span>{lang === 'ar' ? 'قصصي ومسوداتي' : 'My Stories'}</span>
+                  </button>
+
+                  <button
                     onClick={() => { setUserDropdownOpen(false); setCurrentView('packages'); }}
                     className={`w-full px-3 py-2 rounded-xl text-slate-700 dark:text-slate-200 hover:bg-indigo-500/10 hover:text-indigo-600 flex items-center gap-2 transition-colors ${lang === 'ar' ? 'text-right' : 'text-left'}`}
                   >

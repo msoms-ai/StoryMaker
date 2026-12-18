@@ -56,7 +56,7 @@ export default function HelpPage() {
     },
     en: {
       title: 'Help Center',
-      subtitle: 'Comprehensive guide to using the StoryMaker platform',
+      subtitle: 'Comprehensive guide to using the Qisas platform',
       sections: [
         {
           title: 'Homepage',

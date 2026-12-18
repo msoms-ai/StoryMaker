@@ -100,12 +100,12 @@ export function AuthProvider({ children }) {
     }
   };
 
-  const signup = async ({ email, password, firstName, lastName, lang = 'ar' }) => {
+  const signup = async ({ email, password, firstName, lastName, lang = 'ar', acceptedLegal, accountHolderRole }) => {
     try {
       const res = await fetch('/api/auth/signup', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password, firstName, lastName, lang })
+        body: JSON.stringify({ email, password, firstName, lastName, lang, acceptedLegal, accountHolderRole })
       });
       if (!res.ok && res.headers.get('content-type')?.includes('text/html')) return { success: false, message: 'Server Configuration Error.' };
       const data = await res.json();

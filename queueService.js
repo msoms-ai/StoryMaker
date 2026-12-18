@@ -3,6 +3,11 @@ import IORedis from 'ioredis';
 import fs from 'fs';
 import path from 'path';
 import { generateStoryVideo } from './videoService.js';
+import { readDB, writeDB } from './sqliteDatabase.js';
+
+function createErrorId() {
+  return `ERR-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+}
 
 const REDIS_URL = process.env.REDIS_URL || 'redis://127.0.0.1:6379';
 
@@ -82,8 +87,14 @@ async function processLocalQueue() {
     jobStatusStore.set(folderName, completedPayload);
     console.log(`[Local Fallback Worker] Completed story: ${storyId}`);
   } catch (err) {
-    console.error(`[Local Fallback Worker] Failed story: ${storyId}:`, err);
-    const failedPayload = { status: 'failed', error: err.message };
+    const errorId = createErrorId();
+    console.error(`[Local Fallback Worker][${errorId}] Failed story: ${storyId}:`, err);
+    const failedPayload = {
+      status: 'failed',
+      error: err?.message || 'Story generation failed',
+      errorId,
+      creditDeducted: false
+    };
     jobStatusStore.set(storyId, failedPayload);
     jobStatusStore.set(folderName, failedPayload);
   } finally {
@@ -156,8 +167,14 @@ export function startWorker(generateLogicCallback) {
       console.log(`[Worker] Completed story: ${storyId}`);
       return createdStory;
     } catch (err) {
-      console.error(`[Worker] Failed story: ${storyId}`, err);
-      const failedPayload = { status: 'failed', error: err.message };
+      const errorId = createErrorId();
+      console.error(`[Worker][${errorId}] Failed story: ${storyId}`, err);
+      const failedPayload = {
+        status: 'failed',
+        error: err?.message || 'Story generation failed',
+        errorId,
+        creditDeducted: false
+      };
       jobStatusStore.set(storyId, failedPayload);
       if (folderName) jobStatusStore.set(folderName, failedPayload);
       throw err;
@@ -180,10 +197,17 @@ export function startWorker(generateLogicCallback) {
   });
 
   worker.on('failed', (job, err) => {
-    console.error(`[Worker] Job ${job?.id} has failed: ${err.message}`);
     const sId = job?.data?.storyId;
     const fName = job?.data?.folderName;
-    const payload = { status: 'failed', error: err.message };
+    const existing = (sId && jobStatusStore.get(sId)) || (fName && jobStatusStore.get(fName));
+    const errorId = existing?.errorId || createErrorId();
+    console.error(`[Worker][${errorId}] Job ${job?.id} has failed: ${err?.message || err}`);
+    const payload = {
+      status: 'failed',
+      error: err?.message || 'Story generation failed',
+      errorId,
+      creditDeducted: false
+    };
     if (sId) jobStatusStore.set(sId, payload);
     if (fName) jobStatusStore.set(fName, payload);
   });
@@ -243,14 +267,11 @@ export function startWorker(generateLogicCallback) {
 
       // Save videoUrl to database
       try {
-        const dbFile = path.join(storiesDir, 'database.json');
-        if (fs.existsSync(dbFile)) {
-          const db = JSON.parse(fs.readFileSync(dbFile, 'utf8'));
-          const dbStory = (db.stories || []).find(s => s.id === story.id || s.folderName === story.folderName);
-          if (dbStory) {
-            dbStory.videoUrl = videoUrl;
-            fs.writeFileSync(dbFile, JSON.stringify(db, null, 2), 'utf8');
-          }
+        const db = readDB();
+        const dbStory = (db.stories || []).find(s => s.id === story.id || s.folderName === story.folderName);
+        if (dbStory) {
+          dbStory.videoUrl = videoUrl;
+          writeDB(db);
         }
       } catch (e) {}
 
@@ -415,16 +436,13 @@ async function processLocalVideoQueue() {
     updateProgress(5, 'Starting video rendering...');
     const videoUrl = await generateStoryVideo({ story, storiesDir, onProgress: updateProgress, motionMode });
 
-    // Update story record in database.json
+    // Update story record in database
     try {
-      const dbFile = path.join(storiesDir, 'database.json');
-      if (fs.existsSync(dbFile)) {
-        const db = JSON.parse(fs.readFileSync(dbFile, 'utf8'));
-        const dbStory = (db.stories || []).find(s => s.id === story.id || s.folderName === story.folderName);
-        if (dbStory) {
-          dbStory.videoUrl = videoUrl;
-          fs.writeFileSync(dbFile, JSON.stringify(db, null, 2), 'utf8');
-        }
+      const db = readDB();
+      const dbStory = (db.stories || []).find(s => s.id === story.id || s.folderName === story.folderName);
+      if (dbStory) {
+        dbStory.videoUrl = videoUrl;
+        writeDB(db);
       }
     } catch (e) {
       console.warn('[Video Queue] DB update notice:', e.message);

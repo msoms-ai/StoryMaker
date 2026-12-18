@@ -38,6 +38,8 @@ export default function AuthModal() {
   const [password, setPassword] = useState('');
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
+  const [acceptedLegal, setAcceptedLegal] = useState(false);
+  const [accountHolderRole, setAccountHolderRole] = useState('parent');
   const [otpCode, setOtpCode] = useState('');
   
   // Forgot / Reset Password States
@@ -56,6 +58,7 @@ export default function AuthModal() {
   useEffect(() => {
     if (authModalTab === 'otp') {
       setOtpSecondsLeft(300);
+      setResendCooldown(60);
       setOtpCode('');
     }
     if (authModalTab === 'forgot-password') {
@@ -111,9 +114,15 @@ export default function AuthModal() {
       setError(lang === 'ar' ? 'يرجى استيفاء كافة شروط كلمة المرور القوية' : 'Please meet all strong password requirements');
       return;
     }
+    if (!acceptedLegal) {
+      setError(lang === 'ar'
+        ? 'يرجى الموافقة على الشروط والأحكام وسياسة الخصوصية وإقرار ولي الأمر/المعلم.'
+        : 'Please accept the Terms, Privacy Policy, and Parent/Guardian/Teacher declaration.');
+      return;
+    }
     setError('');
     setLoading(true);
-    const res = await signup({ email, password, firstName, lastName, lang });
+    const res = await signup({ email, password, firstName, lastName, lang, acceptedLegal, accountHolderRole });
     setLoading(false);
     if (!res.success) {
       setError(res.message);
@@ -138,6 +147,7 @@ export default function AuthModal() {
   const handleResend = async () => {
     if (resendCooldown > 0) return;
     setError('');
+    setOtpCode('');
     setResendCooldown(60);
     setOtpSecondsLeft(300);
     await resendOtp(lang);
@@ -420,9 +430,62 @@ export default function AuthModal() {
               </div>
             </div>
 
+            {/* Account-holder age/role & Parental Consent (A-2) */}
+            <div className="p-3.5 rounded-xl bg-indigo-500/10 border border-indigo-500/20 space-y-3 text-xs">
+              <div>
+                <label className="block font-bold text-slate-700 dark:text-slate-200 mb-1">
+                  {lang === 'ar' ? 'صفة صاحب الحساب (18+ سنة فقط):' : 'Account Holder Role (Adults 18+ only):'}
+                </label>
+                <select
+                  value={accountHolderRole}
+                  onChange={(e) => setAccountHolderRole(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 font-medium"
+                >
+                  <option value="parent">{lang === 'ar' ? 'ولي أمر (أب / أم)' : 'Parent'}</option>
+                  <option value="guardian">{lang === 'ar' ? 'وصي قانوني' : 'Legal Guardian'}</option>
+                  <option value="teacher">{lang === 'ar' ? 'معلم / مؤسسة تعليمية' : 'Teacher / Educator'}</option>
+                </select>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                  {lang === 'ar'
+                    ? 'الحسابات مخصصة للبالغين فقط لإدارة تجربة الأطفال (3–12 سنة) بموافقة ولي الأمر.'
+                    : 'Accounts are for adults (18+) supervising children (ages 3–12), with parental consent.'}
+                </p>
+              </div>
+
+              <label className="flex items-start gap-2 cursor-pointer text-slate-700 dark:text-slate-200 font-medium leading-relaxed">
+                <input
+                  type="checkbox"
+                  checked={acceptedLegal}
+                  onChange={(e) => setAcceptedLegal(e.target.checked)}
+                  className="mt-0.5 w-4 h-4 accent-amber-500 rounded shrink-0"
+                />
+                <span>
+                  {lang === 'ar' ? (
+                    <>
+                      أقر بأنني بالغ (18+) وأوافق على{' '}
+                      <a href="/terms" target="_blank" rel="noopener noreferrer" className="text-amber-600 dark:text-amber-400 underline font-bold">الشروط والأحكام</a>
+                      {' '}و{' '}
+                      <a href="/privacy" target="_blank" rel="noopener noreferrer" className="text-amber-600 dark:text-amber-400 underline font-bold">سياسة الخصوصية وموافقة ولي الأمر</a>
+                      {' '}و{' '}
+                      <a href="/refunds" target="_blank" rel="noopener noreferrer" className="text-amber-600 dark:text-amber-400 underline font-bold">سياسة الاسترجاع</a>.
+                    </>
+                  ) : (
+                    <>
+                      I confirm I am an adult (18+) and accept the{' '}
+                      <a href="/terms" target="_blank" rel="noopener noreferrer" className="text-amber-600 dark:text-amber-400 underline font-bold">Terms of Service</a>
+                      {', '}
+                      <a href="/privacy" target="_blank" rel="noopener noreferrer" className="text-amber-600 dark:text-amber-400 underline font-bold">Privacy Policy & Parental Consent</a>
+                      {', and '}
+                      <a href="/refunds" target="_blank" rel="noopener noreferrer" className="text-amber-600 dark:text-amber-400 underline font-bold">Refund Policy</a>.
+                    </>
+                  )}
+                </span>
+              </label>
+            </div>
+
             <button
               type="submit"
-              disabled={loading || !isPasswordValid}
+              disabled={loading || !isPasswordValid || !acceptedLegal}
               className="w-full py-3.5 rounded-xl bg-gradient-to-r from-amber-500 to-indigo-600 hover:from-amber-600 hover:to-indigo-700 text-white font-black text-sm transition-all shadow-lg shadow-amber-500/20 disabled:opacity-50 flex items-center justify-center gap-2"
             >
               {loading ? (
@@ -621,13 +684,20 @@ export default function AuthModal() {
             </div>
 
             {/* Countdown Expiry Timer */}
-            <div className="flex items-center justify-center gap-2 text-xs font-bold">
-              <span className="text-slate-500">
-                {lang === 'ar' ? 'صلاحية الرمز:' : 'Code expires in:'}
-              </span>
-              <span className={`font-mono px-2 py-0.5 rounded-md ${otpSecondsLeft < 60 ? 'bg-rose-500/20 text-rose-600' : 'bg-amber-500/20 text-amber-600'}`}>
-                {formatCountdown(otpSecondsLeft)}
-              </span>
+            <div className="flex flex-col items-center justify-center gap-1.5 text-xs font-bold">
+              <div className="flex items-center gap-2">
+                <span className="text-slate-500">
+                  {lang === 'ar' ? 'صلاحية الرمز:' : 'Code expires in:'}
+                </span>
+                <span className={`font-mono px-2 py-0.5 rounded-md ${otpSecondsLeft < 60 ? 'bg-rose-500/20 text-rose-600' : 'bg-amber-500/20 text-amber-600'}`}>
+                  {formatCountdown(otpSecondsLeft)}
+                </span>
+              </div>
+              {otpSecondsLeft <= 0 && (
+                <p className="text-rose-600 dark:text-rose-400 font-bold">
+                  {lang === 'ar' ? 'انتهت صلاحية الرمز. يرجى الضغط على "إعادة إرسال رمز جديد" أدناه.' : 'Verification code expired. Please click "Resend new code" below.'}
+                </p>
+              )}
             </div>
 
             <button

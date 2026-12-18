@@ -6,6 +6,7 @@ import LandingPage from './components/LandingPage';
 import StoryGenerationWizard from './components/StoryGenerationWizard';
 import StoryCategoriesPage from './components/StoryCategoriesPage';
 import GeneratedStoriesPage from './components/GeneratedStoriesPage';
+import MyStoriesPage from './components/MyStoriesPage';
 import StoryReaderPage from './components/StoryReaderPage';
 import UserProfilePage from './components/UserProfilePage';
 import PublicProfilePage from './components/PublicProfilePage';
@@ -14,42 +15,132 @@ import AdminDashboardPage from './components/AdminDashboardPage';
 import AdminSettingsPage from './components/AdminSettingsPage';
 import StoriesModeratorPage from './components/StoriesModeratorPage';
 import AuthModal from './components/AuthModal';
-import { AboutPage, RulesPage, FeedbackPage, ContactPage, UpdatesPage } from './components/Pages';
+import { AboutPage, RulesPage, FeedbackPage, ContactPage, UpdatesPage, PrivacyPage, TermsPage, RefundsPage, NotFoundPage } from './components/Pages';
 import HelpPage from './components/HelpPage';
 import ErrorBoundary from './components/ErrorBoundary';
 import { Wrench, ShieldCheck, Lock } from 'lucide-react';
 
 export const UserViewContext = React.createContext();
 
+const VIEW_TO_PATH = {
+  landing: '/',
+  'stories-list': '/library',
+  categories: '/categories',
+  wizard: '/create',
+  'my-stories': '/my-stories',
+  packages: '/packages',
+  profile: '/profile',
+  'admin-dashboard': '/admin',
+  'admin-settings': '/admin/settings',
+  'stories-moderator': '/moderator',
+  about: '/about',
+  rules: '/rules',
+  help: '/help',
+  feedback: '/feedback',
+  contact: '/contact',
+  updates: '/updates',
+  privacy: '/privacy',
+  terms: '/terms',
+  refunds: '/refunds'
+};
+
+function parseLocationToRoute() {
+  const pathname = (window.location.pathname || '/').replace(/\/+$/, '') || '/';
+  const params = new URLSearchParams(window.location.search);
+  const storyQuery = params.get('story');
+  const paymentQuery = params.get('payment');
+  const viewQuery = params.get('view');
+
+  if (storyQuery) {
+    return { view: 'reader', storyId: storyQuery };
+  }
+  if (paymentQuery || viewQuery === 'packages') {
+    return { view: 'packages' };
+  }
+  if (pathname.startsWith('/story/')) {
+    const id = decodeURIComponent(pathname.slice('/story/'.length));
+    return id ? { view: 'reader', storyId: id } : { view: 'not-found' };
+  }
+  if (pathname.startsWith('/author/')) {
+    const id = decodeURIComponent(pathname.slice('/author/'.length));
+    return id ? { view: 'publicProfile', userId: id } : { view: 'not-found' };
+  }
+
+  for (const [view, routePath] of Object.entries(VIEW_TO_PATH)) {
+    if (routePath === pathname) return { view };
+  }
+  return { view: 'not-found' };
+}
+
 function MainRouter() {
-  const [currentView, setCurrentView] = useState('landing');
-  const [selectedStoryId, setSelectedStoryId] = useState(null);
+  const initialRoute = React.useMemo(() => parseLocationToRoute(), []);
+  const [currentView, setCurrentView] = useState(initialRoute.view);
+  const [selectedStoryId, setSelectedStoryId] = useState(initialRoute.storyId || null);
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState(null);
-  const [viewingUserId, setViewingUserId] = useState(null);
+  const [viewingUserId, setViewingUserId] = useState(initialRoute.userId || null);
 
   const { user, isAdmin, canCreateStory, settings, openAuthModal } = useAuth();
   const { lang } = useLanguage();
 
   const [profileSourceView, setProfileSourceView] = useState('stories-list');
 
-  // Check URL query parameters (e.g. ?story=ID for shared links)
+  // Sync browser Back/Forward buttons with view state
   React.useEffect(() => {
-    try {
-      const urlParams = new URLSearchParams(window.location.search);
-      const storyParam = urlParams.get('story');
-      if (storyParam) {
-        setSelectedStoryId(storyParam);
-        setCurrentView('reader');
-      }
-      const paymentParam = urlParams.get('payment');
-      const viewParam = urlParams.get('view');
-      if (paymentParam || viewParam === 'packages') {
-        setCurrentView('packages');
-      }
-    } catch (e) {
-      console.warn('URL parsing error:', e);
-    }
+    const onPopState = () => {
+      const route = parseLocationToRoute();
+      setCurrentView(route.view);
+      if (route.storyId) setSelectedStoryId(route.storyId);
+      if (route.userId) setViewingUserId(route.userId);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
   }, []);
+
+  // Update document title per view
+  React.useEffect(() => {
+    const titles = {
+      landing: lang === 'ar' ? 'قصص — عالم الحكايات التفاعلية الذكية للأطفال' : 'Qisas — AI Interactive Stories for Kids',
+      'stories-list': lang === 'ar' ? 'مكتبة القصص | قصص' : 'Story Library | Qisas',
+      categories: lang === 'ar' ? 'التصنيفات | قصص' : 'Categories | Qisas',
+      reader: lang === 'ar' ? 'قارئ القصص | قصص' : 'Story Reader | Qisas',
+      wizard: lang === 'ar' ? 'ابتكر قصة | قصص' : 'Create a Story | Qisas',
+      'my-stories': lang === 'ar' ? 'قصصي | قصص' : 'My Stories | Qisas',
+      packages: lang === 'ar' ? 'الباقات والأسعار | قصص' : 'Packages & Pricing | Qisas',
+      profile: lang === 'ar' ? 'ملفي الشخصي | قصص' : 'My Profile | Qisas',
+      about: lang === 'ar' ? 'عن قصص | قصص' : 'About | Qisas',
+      rules: lang === 'ar' ? 'قوانين المنصة | قصص' : 'Platform Rules | Qisas',
+      help: lang === 'ar' ? 'مركز المساعدة | قصص' : 'Help Center | Qisas',
+      feedback: lang === 'ar' ? 'الآراء والملاحظات | قصص' : 'Feedback | Qisas',
+      contact: lang === 'ar' ? 'اتصل بنا | قصص' : 'Contact | Qisas',
+      updates: lang === 'ar' ? 'التحديثات | قصص' : 'Updates | Qisas',
+      privacy: lang === 'ar' ? 'سياسة الخصوصية | قصص' : 'Privacy Policy | Qisas',
+      terms: lang === 'ar' ? 'الشروط والأحكام | قصص' : 'Terms of Service | Qisas',
+      refunds: lang === 'ar' ? 'سياسة الاسترجاع | قصص' : 'Refund Policy | Qisas',
+      'not-found': lang === 'ar' ? 'الصفحة غير موجودة | قصص' : 'Page Not Found | Qisas'
+    };
+    document.title = titles[currentView] || titles.landing;
+  }, [currentView, lang]);
+
+  // Keep URL synced when opening a story or author profile
+  const handleSelectStoryId = (storyId) => {
+    setSelectedStoryId(storyId);
+    if (storyId) {
+      const targetUrl = `/story/${encodeURIComponent(storyId)}`;
+      if (window.location.pathname !== targetUrl) {
+        window.history.pushState({ view: 'reader', storyId }, '', targetUrl);
+      }
+    }
+  };
+
+  const handleSetViewingUserId = (uid) => {
+    setViewingUserId(uid);
+    if (uid) {
+      const targetUrl = `/author/${encodeURIComponent(uid)}`;
+      if (window.location.pathname !== targetUrl) {
+        window.history.pushState({ view: 'publicProfile', userId: uid }, '', targetUrl);
+      }
+    }
+  };
 
   // Route navigation wrapper enforcing story creation permissions & limits
   const handleNavigate = (view) => {
@@ -79,11 +170,22 @@ function MainRouter() {
         alert(lang === 'ar'
           ? 'لقد استنفدت حصة القصص المجانية المتاحة (5 قصص). يرجى الترقية وشراء إحدى الباقات للاستمرار في التأليف.'
           : 'You have used all your free stories quota (5 stories). Please purchase a package to craft more stories.');
-        setCurrentView('packages');
-        return;
+        view = 'packages';
       }
     }
+
     setCurrentView(view);
+    window.scrollTo({ top: 0, behavior: 'instant' });
+
+    let nextPath = VIEW_TO_PATH[view];
+    if (view === 'reader' && selectedStoryId) {
+      nextPath = `/story/${encodeURIComponent(selectedStoryId)}`;
+    } else if (view === 'publicProfile' && viewingUserId) {
+      nextPath = `/author/${encodeURIComponent(viewingUserId)}`;
+    }
+    if (nextPath && window.location.pathname !== nextPath) {
+      window.history.pushState({ view }, '', nextPath);
+    }
   };
 
   // Maintenance Mode Gate: Blocks platform for non-admins if active
@@ -127,14 +229,14 @@ function MainRouter() {
           {currentView === 'landing' && (
             <LandingPage
               setCurrentView={handleNavigate}
-              setSelectedStoryId={setSelectedStoryId}
+              setSelectedStoryId={handleSelectStoryId}
             />
           )}
 
           {currentView === 'wizard' && (
             <StoryGenerationWizard
               setCurrentView={handleNavigate}
-              setSelectedStoryId={setSelectedStoryId}
+              setSelectedStoryId={handleSelectStoryId}
             />
           )}
 
@@ -149,8 +251,8 @@ function MainRouter() {
             <GeneratedStoriesPage
               setCurrentView={handleNavigate}
               selectedCategoryFilter={selectedCategoryFilter}
-              setSelectedStoryId={setSelectedStoryId}
-              setViewingUserId={setViewingUserId}
+              setSelectedStoryId={handleSelectStoryId}
+              setViewingUserId={handleSetViewingUserId}
             />
           )}
 
@@ -158,12 +260,19 @@ function MainRouter() {
             <StoryReaderPage
               storyId={selectedStoryId}
               setCurrentView={handleNavigate}
-              setViewingUserId={setViewingUserId}
+              setViewingUserId={handleSetViewingUserId}
             />
           )}
 
           {currentView === 'profile' && (
             <UserProfilePage setCurrentView={handleNavigate} />
+          )}
+
+          {currentView === 'my-stories' && (
+            <MyStoriesPage
+              setCurrentView={handleNavigate}
+              setSelectedStoryId={handleSelectStoryId}
+            />
           )}
 
           {currentView === 'packages' && (
@@ -190,18 +299,56 @@ function MainRouter() {
           {currentView === 'contact' && <ContactPage setCurrentView={handleNavigate} />}
           {currentView === 'feedback' && <FeedbackPage setCurrentView={handleNavigate} />}
           {currentView === 'updates' && <UpdatesPage setCurrentView={handleNavigate} />}
+          {currentView === 'privacy' && <PrivacyPage setCurrentView={handleNavigate} />}
+          {currentView === 'terms' && <TermsPage setCurrentView={handleNavigate} />}
+          {currentView === 'refunds' && <RefundsPage setCurrentView={handleNavigate} />}
+          {currentView === 'not-found' && <NotFoundPage setCurrentView={handleNavigate} />}
           {currentView === 'help' && <HelpPage />}
 
           {currentView === 'publicProfile' && (
             <PublicProfilePage
               userId={viewingUserId}
               setCurrentView={handleNavigate}
-              setViewingStoryId={setSelectedStoryId}
+              setViewingStoryId={handleSelectStoryId}
               sourceView={profileSourceView}
             />
           )}
         </ErrorBoundary>
       </main>
+
+      {/* Global Site Footer (P1-2 & P0-2) */}
+      <footer className={`border-t border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-900/70 backdrop-blur-md py-6 px-4 text-xs text-slate-500 dark:text-slate-400 ${lang === 'ar' ? 'font-arabic' : ''}`}>
+        <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center justify-center gap-4 font-bold">
+            <button onClick={() => handleNavigate('about')} className="hover:text-amber-500 transition-colors">
+              {lang === 'ar' ? 'عن قصص' : 'About'}
+            </button>
+            <button onClick={() => handleNavigate('rules')} className="hover:text-amber-500 transition-colors">
+              {lang === 'ar' ? 'قوانين المنصة' : 'Rules'}
+            </button>
+            <button onClick={() => handleNavigate('help')} className="hover:text-amber-500 transition-colors">
+              {lang === 'ar' ? 'المساعدة' : 'Help'}
+            </button>
+            <button onClick={() => handleNavigate('contact')} className="hover:text-amber-500 transition-colors">
+              {lang === 'ar' ? 'اتصل بنا' : 'Contact'}
+            </button>
+            <button onClick={() => handleNavigate('privacy')} className="hover:text-amber-500 transition-colors">
+              {lang === 'ar' ? 'الخصوصية وموافقة ولي الأمر' : 'Privacy & Parental Consent'}
+            </button>
+            <button onClick={() => handleNavigate('terms')} className="hover:text-amber-500 transition-colors">
+              {lang === 'ar' ? 'الشروط والأحكام' : 'Terms'}
+            </button>
+            <button onClick={() => handleNavigate('refunds')} className="hover:text-amber-500 transition-colors">
+              {lang === 'ar' ? 'سياسة الاسترجاع' : 'Refund Policy'}
+            </button>
+          </div>
+          <div className="text-center sm:text-end">
+            <a href="https://msoms.ai" target="_blank" rel="noopener noreferrer" className="hover:text-amber-500 font-bold transition-colors">
+              © 2026 Qisas · msoms.ai
+            </a>
+          </div>
+        </div>
+      </footer>
 
       {/* Global Auth Modal for Login, Registration & OTP */}
       <AuthModal />

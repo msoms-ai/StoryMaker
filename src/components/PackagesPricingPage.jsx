@@ -321,7 +321,7 @@ export default function PackagesPricingPage({ setCurrentView }) {
                   }`}
                 >
                   <CreditCard className="w-4 h-4" />
-                  <span>{lang === 'ar' ? 'شراء وتفعيل الرصيد الآن' : 'Purchase & Activate Now'}</span>
+                  <span>{lang === 'ar' ? 'شراء وتفعيل الباقة الآن' : 'Purchase & Activate Pack Now'}</span>
                 </button>
               </div>
             </div>
@@ -344,10 +344,10 @@ export default function PackagesPricingPage({ setCurrentView }) {
           <div className="space-y-1">
             <Zap className="w-6 h-6 text-amber-500 mx-auto" />
             <h4 className="font-bold text-sm text-slate-900 dark:text-white">
-              {lang === 'ar' ? 'تفعيل فوري للرصيد' : 'Instant Activation'}
+              {lang === 'ar' ? 'تفعيل فوري للقصص' : 'Instant Activation'}
             </h4>
             <p className="text-xs text-slate-500">
-              {lang === 'ar' ? 'تُضاف القصص فور إتمام العملية بدون انتظار' : 'Story credits are added immediately'}
+              {lang === 'ar' ? 'تُضاف القصص لحسابك فور إتمام العملية بدون انتظار، ولا تنتهي صلاحيتها.' : 'Purchased stories are added to your account immediately with no expiration.'}
             </p>
           </div>
           <div className="space-y-1">

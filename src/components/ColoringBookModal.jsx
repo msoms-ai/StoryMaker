@@ -64,6 +64,15 @@ export default function ColoringBookModal({
   const [isPdfGenerating, setIsPdfGenerating] = useState(false);
   const [pdfProgressText, setPdfProgressText] = useState('');
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape' && onClose) onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
   const canvasRef = useRef(null);
   const originalLineArtRef = useRef(null);
   const isDrawingRef = useRef(false);

@@ -294,7 +294,15 @@ const translations = {
 };
 
 export function LanguageProvider({ children }) {
-  const [lang, setLang] = useState('ar');
+  const [lang, setLang] = useState(() => {
+    try {
+      const urlLang = new URLSearchParams(window.location.search).get('lang');
+      if (urlLang === 'ar' || urlLang === 'en') return urlLang;
+      const saved = localStorage.getItem('qisas_lang');
+      if (saved === 'ar' || saved === 'en') return saved;
+    } catch (e) {}
+    return 'ar';
+  });
   const [theme, setTheme] = useState('system');
 
   const dir = lang === 'ar' ? 'rtl' : 'ltr';
@@ -302,6 +310,9 @@ export function LanguageProvider({ children }) {
   useEffect(() => {
     document.documentElement.dir = dir;
     document.documentElement.lang = lang;
+    try {
+      localStorage.setItem('qisas_lang', lang);
+    } catch (e) {}
   }, [dir, lang]);
 
   useEffect(() => {

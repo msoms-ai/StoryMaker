@@ -51,6 +51,15 @@ export default function ReadingCoachModal({
   const [isPlayingReference, setIsPlayingReference] = useState(false);
   const [selectedWordInfo, setSelectedWordInfo] = useState(null);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape' && onClose) onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
   const recorderRef = useRef(null);
   const timerIntervalRef = useRef(null);
   const recordedAudioRef = useRef(null);

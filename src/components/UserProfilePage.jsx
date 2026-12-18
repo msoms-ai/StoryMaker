@@ -4,8 +4,21 @@ import { useLanguage } from '../context/LanguageContext';
 import { User, Mail, Phone, Instagram, Linkedin, Facebook, Camera, Shield, GraduationCap, CheckCircle2, AlertCircle, RefreshCw, Sparkles, ArrowRight, ArrowLeft, UploadCloud } from 'lucide-react';
 
 export default function UserProfilePage({ setCurrentView }) {
-  const { user, token, updateProfile, refreshUser } = useAuth();
+  const { user, token, updateProfile, refreshUser, logout } = useAuth();
   const { lang } = useLanguage();
+
+  // Change Password State (A-1)
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [pwNotice, setPwNotice] = useState({ type: '', text: '' });
+  const [isChangingPw, setIsChangingPw] = useState(false);
+
+  // Data Export & Account Deletion State (A-1)
+  const [isExporting, setIsExporting] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [deleteNotice, setDeleteNotice] = useState({ type: '', text: '' });
+  const [isDeletingAccount, setIsDeletingAccount] = useState(false);
 
   const [firstName, setFirstName] = useState(user?.firstName || '');
   const [lastName, setLastName] = useState(user?.lastName || '');
@@ -316,9 +329,11 @@ export default function UserProfilePage({ setCurrentView }) {
                 </span>
               </div>
               <p className="text-sm font-medium text-slate-500">{user.email}</p>
-              <p className="text-xs text-slate-400 font-mono">
-                {lang === 'ar' ? 'مجلد المستخدم:' : 'User Folder:'} <span className="font-bold text-amber-600 dark:text-amber-400">{user.userFolder || user.email?.split('@')[0] || 'user'}</span>
-              </p>
+              {user.role === 'Admin' && (
+                <p className="text-xs text-slate-400 font-mono">
+                  {lang === 'ar' ? 'مجلد المستخدم:' : 'User Folder:'} <span className="font-bold text-amber-600 dark:text-amber-400">{user.userFolder || user.email?.split('@')[0] || 'user'}</span>
+                </p>
+              )}
             </div>
 
             {/* Story Credits Card */}
@@ -580,6 +595,12 @@ export default function UserProfilePage({ setCurrentView }) {
                   </label>
                 </div>
 
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                  {lang === 'ar'
+                    ? 'الخصوصية والاحتفاظ بالبيانات: تُستخدم صورة البطاقة المدرسية فقط للتحقق من الصفة التعليمية من قبل فريق قصص، وتُحذف فور إتمام المراجعة.'
+                    : 'Privacy & Retention: Your school ID image is used solely by the Qisas team to verify educator status and is deleted once review is complete.'}
+                </p>
+
                 <button
                   type="submit"
                   disabled={submittingTeacherReq}
@@ -593,6 +614,194 @@ export default function UserProfilePage({ setCurrentView }) {
                 </button>
               </form>
             )}
+
+            {/* Security, Password, Data Export & Account Deletion (A-1) */}
+            <div className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-5">
+              <h3 className="font-black text-base text-slate-900 dark:text-white flex items-center gap-2">
+                <Shield className="w-5 h-5 text-amber-500" />
+                <span>{lang === 'ar' ? 'الأمان والخصوصية' : 'Security & Privacy'}</span>
+              </h3>
+
+              {/* Change Password */}
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setPwNotice({ type: '', text: '' });
+                  setIsChangingPw(true);
+                  try {
+                    const res = await fetch('/api/user/change-password', {
+                      method: 'POST',
+                      headers: {
+                        'Content-Type': 'application/json',
+                        Authorization: `Bearer ${token}`
+                      },
+                      body: JSON.stringify({ currentPassword, newPassword, lang })
+                    });
+                    const data = await res.json();
+                    if (data.success) {
+                      setPwNotice({ type: 'success', text: data.message });
+                      setCurrentPassword('');
+                      setNewPassword('');
+                    } else {
+                      setPwNotice({ type: 'error', text: data.message });
+                    }
+                  } catch (err) {
+                    setPwNotice({ type: 'error', text: err.message });
+                  } finally {
+                    setIsChangingPw(false);
+                  }
+                }}
+                className="space-y-2.5 pt-2 border-t border-slate-200 dark:border-slate-800"
+              >
+                <p className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                  {lang === 'ar' ? 'تغيير كلمة المرور' : 'Change Password'}
+                </p>
+                {pwNotice.text && (
+                  <p className={`text-xs font-bold p-2 rounded-lg ${pwNotice.type === 'success' ? 'bg-emerald-500/10 text-emerald-600' : 'bg-rose-500/10 text-rose-600'}`}>
+                    {pwNotice.text}
+                  </p>
+                )}
+                <input
+                  type="password"
+                  required
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  placeholder={lang === 'ar' ? 'كلمة المرور الحالية' : 'Current password'}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs"
+                />
+                <input
+                  type="password"
+                  required
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder={lang === 'ar' ? 'كلمة المرور الجديدة (8+ خانات، رقم ورمز)' : 'New password (8+ chars, number & symbol)'}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs"
+                />
+                <button
+                  type="submit"
+                  disabled={isChangingPw}
+                  className="w-full py-2 rounded-xl bg-slate-800 dark:bg-slate-700 hover:bg-slate-900 text-white font-bold text-xs"
+                >
+                  {isChangingPw ? '...' : (lang === 'ar' ? 'تحديث كلمة المرور' : 'Update Password')}
+                </button>
+              </form>
+
+              {/* Export My Data */}
+              <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
+                <p className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                  {lang === 'ar' ? 'تصدير بياناتي' : 'Export My Data'}
+                </p>
+                <p className="text-[11px] text-slate-500">
+                  {lang === 'ar'
+                    ? 'قم بتنزيل نسخة JSON من ملفك الشخصي وقصصك وسجل المعاملات.'
+                    : 'Download a JSON copy of your profile, stories, and transaction history.'}
+                </p>
+                <button
+                  type="button"
+                  disabled={isExporting}
+                  onClick={async () => {
+                    setIsExporting(true);
+                    try {
+                      const res = await fetch('/api/user/export', {
+                        headers: { Authorization: `Bearer ${token}` }
+                      });
+                      const json = await res.json();
+                      if (json.success && json.data) {
+                        const blob = new Blob([JSON.stringify(json.data, null, 2)], { type: 'application/json' });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = 'qisas-my-data.json';
+                        a.click();
+                        URL.revokeObjectURL(url);
+                      }
+                    } finally {
+                      setIsExporting(false);
+                    }
+                  }}
+                  className="w-full py-2 rounded-xl bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 font-bold text-xs border border-indigo-500/30"
+                >
+                  {isExporting ? '...' : (lang === 'ar' ? 'تنزيل بياناتي (JSON)' : 'Download My Data (JSON)')}
+                </button>
+              </div>
+
+              {/* Delete My Account */}
+              {user.role !== 'Admin' && (
+                <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
+                  <p className="text-xs font-bold text-rose-600 dark:text-rose-400">
+                    {lang === 'ar' ? 'حذف الحساب' : 'Delete Account'}
+                  </p>
+                  <p className="text-[11px] text-slate-500">
+                    {lang === 'ar'
+                      ? 'يؤدي حذف الحساب إلى إزالة ملفك الشخصي وبياناتك الخاصة نهائياً ولا يمكن التراجع عنه.'
+                      : 'Deleting your account permanently removes your profile and private data. This action cannot be undone.'}
+                  </p>
+                  {!showDeleteConfirm ? (
+                    <button
+                      type="button"
+                      onClick={() => setShowDeleteConfirm(true)}
+                      className="w-full py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 font-bold text-xs border border-rose-500/30"
+                    >
+                      {lang === 'ar' ? 'حذف حسابي نهائياً' : 'Delete My Account'}
+                    </button>
+                  ) : (
+                    <div className="space-y-2 p-3 rounded-xl bg-rose-500/5 border border-rose-500/20">
+                      {deleteNotice.text && (
+                        <p className="text-xs font-bold text-rose-600">{deleteNotice.text}</p>
+                      )}
+                      <input
+                        type="password"
+                        value={deletePassword}
+                        onChange={(e) => setDeletePassword(e.target.value)}
+                        placeholder={lang === 'ar' ? 'أدخل كلمة المرور للتأكيد' : 'Enter password to confirm'}
+                        className="w-full px-3 py-2 rounded-lg bg-white dark:bg-slate-800 border border-rose-300 dark:border-rose-700 text-xs"
+                      />
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => { setShowDeleteConfirm(false); setDeletePassword(''); setDeleteNotice({ type: '', text: '' }); }}
+                          className="flex-1 py-2 rounded-lg bg-slate-200 dark:bg-slate-700 text-xs font-bold"
+                        >
+                          {lang === 'ar' ? 'إلغاء' : 'Cancel'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isDeletingAccount || !deletePassword}
+                          onClick={async () => {
+                            setIsDeletingAccount(true);
+                            setDeleteNotice({ type: '', text: '' });
+                            try {
+                              const res = await fetch('/api/user/account', {
+                                method: 'DELETE',
+                                headers: {
+                                  'Content-Type': 'application/json',
+                                  Authorization: `Bearer ${token}`
+                                },
+                                body: JSON.stringify({ password: deletePassword, lang })
+                              });
+                              const data = await res.json();
+                              if (data.success) {
+                                if (logout) logout();
+                                setCurrentView('landing');
+                              } else {
+                                setDeleteNotice({ type: 'error', text: data.message });
+                              }
+                            } catch (err) {
+                              setDeleteNotice({ type: 'error', text: err.message });
+                            } finally {
+                              setIsDeletingAccount(false);
+                            }
+                          }}
+                          className="flex-1 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold disabled:opacity-50"
+                        >
+                          {isDeletingAccount ? '...' : (lang === 'ar' ? 'تأكيد الحذف' : 'Confirm Delete')}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
 
         </div>

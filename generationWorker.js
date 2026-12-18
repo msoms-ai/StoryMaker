@@ -2,22 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { generateAndSaveSlideImage } from './aiImageService.js';
 import { generateAndSaveSlideVoice } from './aiVoiceService.js';
-
-// We need a helper to read/write DB
-const DB_FILE = path.join(process.cwd(), 'STORIES', 'database.json');
-
-function readDB() {
-  try {
-    const raw = fs.readFileSync(DB_FILE, 'utf-8');
-    return JSON.parse(raw);
-  } catch (err) {
-    return { categories: [], stories: [], users: [] };
-  }
-}
-
-function writeDB(data) {
-  fs.writeFileSync(DB_FILE, JSON.stringify(data, null, 2), 'utf-8');
-}
+import { readDB, writeDB } from './sqliteDatabase.js';
 
 export async function processStoryGeneration(job, storyId, planData, settings, updateProgress) {
   const { title, isAiGenerated, narratorVoice, artStyle, lang, userId, authorName } = settings;

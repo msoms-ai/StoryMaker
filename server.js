@@ -33,6 +33,50 @@ const pdfParse = require('pdf-parse');
 
 dotenv.config();
 
+// Lightweight in-memory sliding-window rate limiter (P0-3 / P0-4)
+function createRateLimiter({ windowMs = 15 * 60 * 1000, max = 10, keyGenerator, message }) {
+  const hits = new Map();
+  return (req, res, next) => {
+    const now = Date.now();
+    const key = keyGenerator ? keyGenerator(req) : (req.ip || req.headers['x-forwarded-for'] || 'unknown');
+    const timestamps = (hits.get(key) || []).filter((ts) => now - ts < windowMs);
+    if (timestamps.length >= max) {
+      return res.status(429).json({
+        success: false,
+        message: message || 'Too many requests. Please wait a few minutes and try again.'
+      });
+    }
+    timestamps.push(now);
+    hits.set(key, timestamps);
+    if (hits.size > 5000) {
+      for (const [k, arr] of hits.entries()) {
+        if (arr.every((ts) => now - ts >= windowMs)) hits.delete(k);
+      }
+    }
+    next();
+  };
+}
+
+const authCodeRateLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 8,
+  keyGenerator: (req) => `${req.ip || 'ip'}:${String(req.body?.email || '').toLowerCase().trim()}`,
+  message: 'Too many verification code requests. Please wait 15 minutes before trying again.'
+});
+
+const feedbackRateLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  message: 'Too many submissions from this connection. Please wait a few minutes before sending again.'
+});
+
+const guestQuizRateLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 12,
+  keyGenerator: (req) => (req.headers.authorization ? `auth:${req.ip}` : `guest:${req.ip}`),
+  message: 'Too many quiz requests. Please sign in or wait a few minutes before trying again.'
+});
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
@@ -459,13 +503,25 @@ function sanitizeUser(user) {
 // -------------------------------------------------------------
 
 // POST /api/auth/signup
-app.post('/api/auth/signup', async (req, res) => {
+app.post('/api/auth/signup', authCodeRateLimiter, async (req, res) => {
   try {
-    const { email, password, firstName, lastName, lang = 'ar' } = req.body;
+    const { email, password, firstName, lastName, lang = 'ar', acceptedLegal, accountHolderRole } = req.body;
 
     if (!email || !password) {
       return res.status(400).json({ success: false, message: 'Email and password are required' });
     }
+
+    if (acceptedLegal !== true) {
+      return res.status(400).json({
+        success: false,
+        message: lang === 'ar'
+          ? 'يجب الموافقة على الشروط والأحكام وسياسة الخصوصية وموافقة ولي الأمر/المعلم لإنشاء الحساب.'
+          : 'You must accept the Terms, Privacy Policy, and Parental/Guardian consent to create an account.'
+      });
+    }
+
+    const allowedHolderRoles = ['parent', 'guardian', 'teacher'];
+    const normalizedHolderRole = allowedHolderRoles.includes(accountHolderRole) ? accountHolderRole : 'parent';
 
     // Email format validation
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -514,6 +570,8 @@ app.post('/api/auth/signup', async (req, res) => {
       existingUser.otpExpiresAt = otpExpiresAt;
       existingUser.otpAttempts = 0;
       existingUser.userFolder = existingUser.userFolder || userFolder;
+      existingUser.acceptedLegalAt = new Date().toISOString();
+      existingUser.accountHolderRole = normalizedHolderRole;
       targetUser = existingUser;
     } else {
       const newUser = {
@@ -530,6 +588,8 @@ app.post('/api/auth/signup', async (req, res) => {
         otpCode,
         otpExpiresAt,
         otpAttempts: 0,
+        acceptedLegalAt: new Date().toISOString(),
+        accountHolderRole: normalizedHolderRole,
         createdAt: new Date().toISOString(),
         mobileNumber: '',
         socialLinks: { instagram: '', linkedin: '', facebook: '' }
@@ -634,7 +694,7 @@ app.post('/api/auth/verify-otp', (req, res) => {
 });
 
 // POST /api/auth/resend-otp
-app.post('/api/auth/resend-otp', async (req, res) => {
+app.post('/api/auth/resend-otp', authCodeRateLimiter, async (req, res) => {
   const { email, lang = 'ar' } = req.body;
 
   if (!email) {
@@ -726,7 +786,7 @@ app.post('/api/auth/login', (req, res) => {
 });
 
 // POST /api/auth/forgot-password (Anti-user-enumeration compliant)
-app.post('/api/auth/forgot-password', async (req, res) => {
+app.post('/api/auth/forgot-password', authCodeRateLimiter, async (req, res) => {
   const { email, lang = 'ar' } = req.body;
 
   const genericSuccessMessage = lang === 'ar'
@@ -899,6 +959,72 @@ app.post('/api/user/change-password', authenticateUser, (req, res) => {
   res.json({
     success: true,
     message: lang === 'ar' ? 'تم تحديث كلمة المرور بنجاح' : 'Password updated successfully'
+  });
+});
+
+// GET /api/user/export - Export authenticated user's personal data (A-1)
+app.get('/api/user/export', authenticateUser, (req, res) => {
+  const db = readDB();
+  const user = db.users.find(u => u.id === req.user.id);
+  if (!user) {
+    return res.status(404).json({ success: false, message: 'User not found' });
+  }
+
+  const userStories = (db.stories || []).filter(s => String(s.authorId || s.userId) === String(req.user.id));
+  const userTransactions = (db.transactions || []).filter(t => String(t.userId) === String(req.user.id));
+  const userRoleRequests = (db.roleRequests || []).filter(r => String(r.userId) === String(req.user.id));
+
+  const exportPayload = {
+    exportedAt: new Date().toISOString(),
+    profile: sanitizeUser(user),
+    stories: userStories,
+    transactions: userTransactions,
+    roleRequests: userRoleRequests
+  };
+
+  res.setHeader('Content-Disposition', 'attachment; filename="qisas-my-data.json"');
+  res.json({ success: true, data: exportPayload });
+});
+
+// DELETE /api/user/account - Self-serve account deletion (A-1)
+app.delete('/api/user/account', authenticateUser, (req, res) => {
+  const { password, lang = 'ar' } = req.body || {};
+  const db = readDB();
+  const user = db.users.find(u => u.id === req.user.id);
+  if (!user) {
+    return res.status(404).json({ success: false, message: 'User not found' });
+  }
+
+  if (user.role === 'Admin') {
+    return res.status(403).json({
+      success: false,
+      message: lang === 'ar' ? 'لا يمكن حذف حساب المدير الرئيسي من هنا.' : 'Admin accounts cannot be self-deleted.'
+    });
+  }
+
+  if (!password || !bcrypt.compareSync(password, user.passwordHash)) {
+    return res.status(400).json({
+      success: false,
+      message: lang === 'ar' ? 'يرجى إدخال كلمة المرور الصحيحة لتأكيد الحذف.' : 'Please enter your current password to confirm account deletion.'
+    });
+  }
+
+  // Remove user's personal folder if present
+  if (user.userFolder) {
+    try {
+      const folderPath = path.join(USERS_DIR, sanitizeIdentifier(user.userFolder));
+      if (fs.existsSync(folderPath)) {
+        fs.rmSync(folderPath, { recursive: true, force: true });
+      }
+    } catch (e) {
+      console.warn('[Account Delete] Folder cleanup notice:', e.message);
+    }
+  }
+
+  sqliteDB.deleteUser(user.id);
+  res.json({
+    success: true,
+    message: lang === 'ar' ? 'تم حذف حسابك وبياناتك الشخصية بنجاح.' : 'Your account and personal data have been deleted.'
   });
 });
 
@@ -1598,6 +1724,8 @@ app.get('/api/statistics', (req, res) => {
     const stories = db.stories || [];
     const users = db.users || [];
     const totalStories = stories.length;
+    const publishedStories = stories.filter(s => s.status === 'published' || !s.status).length;
+    const categoriesCount = (db.categories || []).length;
     const totalSlides = stories.reduce((acc, story) => acc + (story.slidesCount || story.slides?.length || 0), 0);
     const totalUsers = users.length;
     const totalAiGeneratedStories = stories.filter(s => s.isAiGenerated === true).length;
@@ -1605,7 +1733,7 @@ app.get('/api/statistics', (req, res) => {
     // Estimate 15 seconds of voice per slide (15/60 = 0.25 minutes)
     const totalMinutesVoice = Math.round(totalSlides * 0.25);
     
-    res.json({ success: true, stats: { totalStories, totalSlides, totalUsers, totalAiGeneratedStories, totalConvertedStories, totalMinutesVoice } });
+    res.json({ success: true, stats: { totalStories, publishedStories, categoriesCount, totalSlides, totalUsers, totalAiGeneratedStories, totalConvertedStories, totalMinutesVoice } });
   } catch (err) {
     console.error('Statistics error:', err);
     res.status(500).json({ success: false, message: err.message, stats: { totalStories: 0, totalSlides: 0, totalUsers: 0 } });
@@ -2053,12 +2181,38 @@ app.get('/api/stories', (req, res) => {
   res.json({ success: true, stories: list });
 });
 
+// GET /api/my-stories - Authenticated user's own stories (draft, private, published) (A-6)
+app.get('/api/my-stories', authenticateUser, (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  const db = readDB();
+  const mine = (db.stories || [])
+    .filter((s) => String(s.authorId || s.userId) === String(req.user.id))
+    .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+  res.json({ success: true, stories: mine });
+});
+
 // GET /api/stories/:id
 app.get('/api/stories/:id', (req, res) => {
   const db = readDB();
-  const story = db.stories.find((s) => s.id === req.params.id);
+  const story = db.stories.find((s) => s.id === req.params.id || s.folderName === req.params.id);
   if (!story) {
     return res.status(404).json({ success: false, message: 'Story not found' });
+  }
+
+  // Enforce access control on non-published (draft/private) stories (P1-10 IDOR fix)
+  if (story.status && story.status !== 'published') {
+    let requester = null;
+    const authHeader = req.headers.authorization;
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      try {
+        requester = jwt.verify(authHeader.split(' ')[1], JWT_SECRET);
+      } catch (e) {}
+    }
+    const isOwner = requester && String(requester.id) === String(story.authorId || story.userId);
+    const isPrivileged = requester && (requester.role === 'Admin' || requester.role === 'Story Maker');
+    if (!isOwner && !isPrivileged) {
+      return res.status(403).json({ success: false, message: 'This story is private or in draft.' });
+    }
   }
 
   const storyObj = { ...story };
@@ -2073,6 +2227,34 @@ app.get('/api/stories/:id', (req, res) => {
   }
 
   res.json({ success: true, story: storyObj });
+});
+
+// DELETE /api/stories/:id - Delete own story (or Admin) (A-6)
+app.delete('/api/stories/:id', authenticateUser, (req, res) => {
+  const db = readDB();
+  const story = db.stories.find((s) => s.id === req.params.id || s.folderName === req.params.id);
+  if (!story) {
+    return res.status(404).json({ success: false, message: 'Story not found' });
+  }
+
+  const isOwner = String(story.authorId || story.userId) === String(req.user.id);
+  if (!isOwner && req.user.role !== 'Admin') {
+    return res.status(403).json({ success: false, message: 'You are not authorized to delete this story.' });
+  }
+
+  if (story.folderName) {
+    try {
+      const folderPath = path.join(STORIES_DIR, sanitizeIdentifier(story.folderName));
+      if (fs.existsSync(folderPath)) {
+        fs.rmSync(folderPath, { recursive: true, force: true });
+      }
+    } catch (e) {
+      console.warn('[Delete Story] Folder cleanup notice:', e.message);
+    }
+  }
+
+  sqliteDB.deleteStory(story.id);
+  res.json({ success: true, message: 'Story deleted successfully' });
 });
 
 // POST /api/stories/plan - Step 4: AI Analysis & Verbatim Breakdown
@@ -2200,8 +2382,16 @@ app.post('/api/stories/generate-text', async (req, res) => {
 // 1. POST /api/stories/start-generation
 app.post('/api/stories/start-generation', async (req, res) => {
   const { title, planData, settings } = req.body;
+  if (!planData || !Array.isArray(planData.slides) || planData.slides.length === 0) {
+    return res.status(400).json({
+      success: false,
+      message: 'Story plan has no scenes to generate. Please review or regenerate your scene plan.',
+      creditDeducted: false
+    });
+  }
+
   const currentStoryId = (Date.now() % 100000).toString().padStart(4, '0');
-  let sanitizedTitle = (title || 'New_Story').replace(/[^a-zA-Z0-9_\u0600-\u06FF\s-]/g, '').trim().replace(/\s+/g, '_');
+  let sanitizedTitle = (title || 'New_Story').replace(/[^a-zA-Z0-9_\u0600-\u06FF\s-]/g, '').trim().replace(/\s+/g, '_') || 'New_Story';
   let folderName = `[ID#${currentStoryId}]_${sanitizedTitle}`;
   let storyFolderPath = path.join(STORIES_DIR, folderName);
 
@@ -2245,6 +2435,12 @@ app.post('/api/stories/start-generation', async (req, res) => {
       }
     }
 
+    // Ensure STORIES_DIR is writable before queuing
+    if (!fs.existsSync(STORIES_DIR)) {
+      fs.mkdirSync(STORIES_DIR, { recursive: true });
+    }
+    fs.accessSync(STORIES_DIR, fs.constants.W_OK);
+
     await addStoryJob(currentStoryId, folderName, planData, { 
       ...settings, 
       title, 
@@ -2254,8 +2450,14 @@ app.post('/api/stories/start-generation', async (req, res) => {
     });
     res.json({ success: true, storyId: currentStoryId, folderName });
   } catch (err) {
-    console.error('[API] Failed to queue story:', err);
-    res.status(500).json({ success: false, message: 'Failed to queue story' });
+    const errorId = `ERR-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+    console.error(`[API][${errorId}] Failed to queue story:`, err);
+    res.status(500).json({
+      success: false,
+      message: err?.message || 'Failed to queue story',
+      errorId,
+      creditDeducted: false
+    });
   }
 });
 
@@ -2750,7 +2952,7 @@ function prepareQuizSession(questionPool) {
 }
 
 // GET /api/stories/:id/quiz - Get 10 randomized multiple choice questions
-app.get('/api/stories/:id/quiz', async (req, res) => {
+app.get('/api/stories/:id/quiz', guestQuizRateLimiter, async (req, res) => {
   const db = readDB();
   const story = db.stories.find((s) => s.id === req.params.id);
   if (!story) {
@@ -3453,7 +3655,7 @@ app.get('/api/stories/:id/slides/:slideIdx/hotspots', async (req, res) => {
 });
 
 // POST /api/feedback
-app.post('/api/feedback', async (req, res) => {
+app.post('/api/feedback', feedbackRateLimiter, async (req, res) => {
   const { name, email, type, message } = req.body;
   if (!name || !email || !message) {
     return res.status(400).json({ success: false, message: 'Missing required fields' });
@@ -3470,12 +3672,27 @@ app.post('/api/feedback', async (req, res) => {
 // Serve Frontend Static Files
 const distPath = path.join(__dirname, 'dist');
 app.use(express.static(distPath));
+const SPA_KNOWN_PATHS = new Set([
+  '/', '/library', '/categories', '/create', '/my-stories', '/packages', '/profile',
+  '/admin', '/admin/settings', '/moderator', '/about', '/rules',
+  '/help', '/feedback', '/contact', '/updates', '/privacy', '/terms', '/refunds'
+]);
+
+function isKnownSpaPath(reqPath) {
+  const clean = (reqPath || '/').replace(/\/+$/, '') || '/';
+  if (SPA_KNOWN_PATHS.has(clean)) return true;
+  if (clean.startsWith('/story/') && clean.length > '/story/'.length) return true;
+  if (clean.startsWith('/author/') && clean.length > '/author/'.length) return true;
+  return false;
+}
+
 app.get('*', (req, res) => {
   const indexFile = path.join(distPath, 'index.html');
+  const statusCode = isKnownSpaPath(req.path) ? 200 : 404;
   if (fs.existsSync(indexFile)) {
-    res.sendFile(indexFile);
+    res.status(statusCode).sendFile(indexFile);
   } else {
-    res.status(200).send('<html><body style="font-family:sans-serif;text-align:center;padding:50px;"><h2>Qisas Platform Starting Up...</h2><p>Please refresh in a few moments.</p></body></html>');
+    res.status(statusCode).send('<html><body style="font-family:sans-serif;text-align:center;padding:50px;"><h2>Qisas Platform Starting Up...</h2><p>Please refresh in a few moments.</p></body></html>');
   }
 });
 

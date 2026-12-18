@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
-import { BookOpen, Clock, Layers, CheckCircle2, ArrowRight, ArrowLeft, Sparkles, Filter, User, Share2 } from 'lucide-react';
+import { BookOpen, Clock, Layers, CheckCircle2, ArrowRight, ArrowLeft, Sparkles, Filter, User, Share2, Search } from 'lucide-react';
 import { getCategoryIconComponent } from '../categoryIcons';
 import ShareStoryModal from './ShareStoryModal';
 
@@ -11,6 +11,9 @@ export default function GeneratedStoriesPage({ setCurrentView, selectedCategoryF
   const [stories, setStories] = useState([]);
   const [categories, setCategories] = useState([]);
   const [activeFilter, setActiveFilter] = useState(selectedCategoryFilter || 'ALL');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [langFilter, setLangFilter] = useState('ALL');
+  const [ageFilter, setAgeFilter] = useState('ALL');
   const [loading, setLoading] = useState(true);
   const [shareStory, setShareStory] = useState(null);
 
@@ -65,6 +68,27 @@ export default function GeneratedStoriesPage({ setCurrentView, selectedCategoryF
     (cat) => (cat.publishedStoriesCount !== undefined ? cat.publishedStoriesCount : (cat.storiesCount || 0)) > 0
   );
 
+  const visibleStories = stories.filter((story) => {
+    if (langFilter !== 'ALL') {
+      const storyLang = story.lang || (/[\u0600-\u06FF]/.test(story.title || story.name?.ar || '') ? 'ar' : 'en');
+      if (storyLang !== langFilter) return false;
+    }
+    if (ageFilter !== 'ALL') {
+      const diff = String(story.difficulty || story.ageGroup || 'Normal').toLowerCase();
+      if (ageFilter === '3-5' && !diff.includes('beginner') && !diff.includes('3-5') && !diff.includes('easy')) return false;
+      if (ageFilter === '6-8' && !diff.includes('normal') && !diff.includes('6-8') && !diff.includes('medium')) return false;
+      if (ageFilter === '9-12' && !diff.includes('advanced') && !diff.includes('9-12') && !diff.includes('hard')) return false;
+    }
+    if (searchQuery.trim()) {
+      const q = searchQuery.trim().toLowerCase();
+      const titleAr = String(story.name?.ar || '').toLowerCase();
+      const titleEn = String(story.name?.en || story.title || '').toLowerCase();
+      const author = String(story.authorName || '').toLowerCase();
+      if (!titleAr.includes(q) && !titleEn.includes(q) && !author.includes(q)) return false;
+    }
+    return true;
+  });
+
   return (
     <div className="max-w-6xl mx-auto px-4 py-8">
       
@@ -97,8 +121,44 @@ export default function GeneratedStoriesPage({ setCurrentView, selectedCategoryF
         </button>
       </div>
 
-    {/* Category Pills Filter Bar */}
-    <div className="flex items-center gap-2 overflow-x-auto pb-4 mb-6 scrollbar-none">
+    {/* Search, Language & Age Filters (P1-7) */}
+    <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 mb-4">
+      <div className="sm:col-span-2 relative">
+        <Search className={`w-4 h-4 text-slate-400 absolute top-3 ${lang === 'ar' ? 'right-3.5' : 'left-3.5'}`} />
+        <input
+          type="search"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          aria-label={lang === 'ar' ? 'ابحث في القصص' : 'Search stories'}
+          placeholder={lang === 'ar' ? 'ابحث بالعنوان أو اسم المؤلف...' : 'Search by title or author...'}
+          className={`w-full py-2.5 ${lang === 'ar' ? 'pr-10 pl-4' : 'pl-10 pr-4'} rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500`}
+        />
+      </div>
+      <select
+        value={langFilter}
+        onChange={(e) => setLangFilter(e.target.value)}
+        aria-label={lang === 'ar' ? 'تصفية حسب اللغة' : 'Filter by language'}
+        className="py-2.5 px-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-sm font-bold text-slate-700 dark:text-slate-200"
+      >
+        <option value="ALL">{lang === 'ar' ? 'كل اللغات' : 'All Languages'}</option>
+        <option value="ar">{lang === 'ar' ? 'العربية' : 'Arabic'}</option>
+        <option value="en">{lang === 'ar' ? 'الإنجليزية' : 'English'}</option>
+      </select>
+      <select
+        value={ageFilter}
+        onChange={(e) => setAgeFilter(e.target.value)}
+        aria-label={lang === 'ar' ? 'تصفية حسب العمر' : 'Filter by age group'}
+        className="py-2.5 px-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-sm font-bold text-slate-700 dark:text-slate-200"
+      >
+        <option value="ALL">{lang === 'ar' ? 'كل الأعمار (3–12)' : 'All Ages (3–12)'}</option>
+        <option value="3-5">{lang === 'ar' ? '3–5 سنوات (مبتدئ)' : 'Ages 3–5 (Beginner)'}</option>
+        <option value="6-8">{lang === 'ar' ? '6–8 سنوات (متوسط)' : 'Ages 6–8 (Normal)'}</option>
+        <option value="9-12">{lang === 'ar' ? '9–12 سنة (متقدم)' : 'Ages 9–12 (Advanced)'}</option>
+      </select>
+    </div>
+
+    {/* Category Pills Filter Bar (wrapped, no horizontal overflow) */}
+    <div className="flex flex-wrap items-center gap-2 pb-2 mb-6">
       {/* All Stories Pill */}
       <button
         type="button"
@@ -149,10 +209,21 @@ export default function GeneratedStoriesPage({ setCurrentView, selectedCategoryF
     </div>
 
       {loading ? (
-        <div className="p-12 text-center">
-          <Sparkles className="w-10 h-10 text-amber-500 mx-auto animate-spin" />
+        <div className="space-y-4">
+          <p className="text-center text-sm font-bold text-slate-500">
+            {lang === 'ar' ? 'جاري تحميل القصص...' : 'Loading stories...'}
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6">
+            {[1, 2, 3].map((n) => (
+              <div key={n} className="glass-panel rounded-3xl p-5 space-y-3 animate-pulse">
+                <div className="h-44 rounded-2xl bg-slate-200 dark:bg-slate-800" />
+                <div className="h-4 w-2/3 rounded bg-slate-200 dark:bg-slate-800" />
+                <div className="h-3 w-1/2 rounded bg-slate-200 dark:bg-slate-800" />
+              </div>
+            ))}
+          </div>
         </div>
-      ) : stories.length === 0 ? (
+      ) : visibleStories.length === 0 ? (
         <div className={`glass-panel p-12 rounded-3xl text-center space-y-4 ${lang === 'ar' ? 'font-arabic' : ''}`}>
           <BookOpen className="w-12 h-12 text-slate-400 mx-auto" />
           <h3 className="text-xl font-bold">
@@ -178,7 +249,7 @@ export default function GeneratedStoriesPage({ setCurrentView, selectedCategoryF
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6">
-          {stories.map((story) => {
+          {visibleStories.map((story) => {
             // Option 1 Logic:
             // 1. Completed by logged-in user
             const isCompleted = Boolean(
