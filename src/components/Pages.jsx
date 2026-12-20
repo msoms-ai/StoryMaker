@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useLanguage } from '../context/LanguageContext';
+import HumanCheck from './HumanCheck';
 import { Info, ShieldCheck, HeartHandshake, PhoneCall, ArrowRight, ArrowLeft, Send, CheckCircle2, BookOpen, Users, Sparkles, AlertTriangle } from 'lucide-react';
 
 export function AboutPage({ setCurrentView }) {
@@ -185,6 +186,7 @@ export function FeedbackPage({ setCurrentView }) {
   const [formData, setFormData] = useState({ name: '', email: '', type: 'suggestion', message: '' });
 
   const [isSending, setIsSending] = useState(false);
+  const [feedbackHumanOk, setFeedbackHumanOk] = useState(false);
   const handleSubmit = async (e) => {
     e.preventDefault();
     setIsSending(true);
@@ -295,12 +297,15 @@ export function FeedbackPage({ setCurrentView }) {
                 placeholder={lang === 'ar' ? 'اكتب اقتراحك بالتفصيل...' : 'Describe your suggestion or feedback in detail...'}
               ></textarea>
             </div>
+            <HumanCheck lang={lang} onVerifyChange={setFeedbackHumanOk} />
+
             <button
               type="submit"
-              className="w-full py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold transition-all shadow-lg flex items-center justify-center gap-2"
+              disabled={isSending || !feedbackHumanOk}
+              className="w-full py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold transition-all shadow-lg flex items-center justify-center gap-2 disabled:opacity-50"
             >
               <Send className="w-5 h-5" />
-              <span>{lang === 'ar' ? 'إرسال إلى feedback@msoms.ai' : 'Send to feedback@msoms.ai'}</span>
+              <span>{lang === 'ar' ? <>إرسال إلى <span dir="ltr" className="font-mono">feedback@msoms.ai</span></> : 'Send to feedback@msoms.ai'}</span>
             </button>
           </form>
         )}
@@ -312,6 +317,7 @@ export function FeedbackPage({ setCurrentView }) {
 export function ContactPage({ setCurrentView }) {
   const { lang, t } = useLanguage();
   const [submitted, setSubmitted] = useState(false);
+  const [contactHumanOk, setContactHumanOk] = useState(false);
 
   return (
     <div className={`max-w-3xl mx-auto px-4 py-8 ${lang === 'ar' ? 'font-arabic' : ''}`}>
@@ -396,12 +402,15 @@ export function ContactPage({ setCurrentView }) {
                 placeholder={lang === 'ar' ? 'اكتب تفاصيل الاستفسار...' : 'Provide details about your inquiry...'}
               ></textarea>
             </div>
+            <HumanCheck lang={lang} onVerifyChange={setContactHumanOk} />
+
             <button
               type="submit"
-              className="w-full py-3.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold transition-all shadow-lg flex items-center justify-center gap-2"
+              disabled={!contactHumanOk}
+              className="w-full py-3.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold transition-all shadow-lg flex items-center justify-center gap-2 disabled:opacity-50"
             >
               <Send className="w-5 h-5" />
-              <span>{lang === 'ar' ? 'إرسال إلى contact_us@msoms.ai' : 'Send to contact_us@msoms.ai'}</span>
+              <span>{lang === 'ar' ? <>إرسال إلى <span dir="ltr" className="font-mono">contact_us@msoms.ai</span></> : 'Send to contact_us@msoms.ai'}</span>
             </button>
           </form>
         )}
@@ -437,6 +446,19 @@ export function UpdatesPage({ setCurrentView }) {
         </div>
 
         <div className="space-y-6">
+          <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-amber-500/40 relative overflow-hidden">
+            <div className="absolute top-0 right-0 bg-amber-500 text-white text-xs font-bold px-3 py-1 rounded-bl-xl">v1.4.0</div>
+            <h3 className="text-xl font-bold text-slate-900 dark:text-slate-100 mb-2">
+              {lang === 'ar' ? 'تحديث الخصوصية، التوجيه الذكي، وإدارة القصص' : 'Legal Compliance, Real Routing, My Stories & Generation Recovery'}
+            </h3>
+            <p className="text-sm text-slate-500 mb-4">December 2026</p>
+            <ul className="list-disc list-inside space-y-2 text-slate-700 dark:text-slate-300">
+              <li>{lang === 'ar' ? 'إضافة صفحات الخصوصية وموافقة ولي الأمر والشروط وسياسة الاسترجاع بالعربية والإنجليزية.' : 'Published bilingual Privacy & Parental Consent, Terms of Service, and Refund Policy pages.'}</li>
+              <li>{lang === 'ar' ? 'دعم الروابط المباشرة للقصص والصفحات، وحفظ المسودات وإعادة المحاولة عند فشل التوليد.' : 'Added real URL routing with shareable story links, My Stories library, and recoverable generation drafts.'}</li>
+              <li>{lang === 'ar' ? 'توفير تصدير البيانات وحذف الحساب وتغيير كلمة المرور، مع فلاتر البحث والعمر واللغة في المكتبة.' : 'Added self-serve data export, account deletion, password change, and library search/age/language filters.'}</li>
+            </ul>
+          </div>
+
           <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 relative overflow-hidden">
             <div className="absolute top-0 right-0 bg-indigo-500 text-white text-xs font-bold px-3 py-1 rounded-bl-xl">v1.1.0</div>
             <h3 className="text-xl font-bold text-slate-900 dark:text-slate-100 mb-2">
@@ -512,9 +534,9 @@ export function PrivacyPage({ setCurrentView }) {
               <p>
                 تُعالج طلبات توليد النصوص والصور والأصوات عبر مزودي الذكاء الاصطناعي المعتمدين (مثل Google Gemini وGoogle Cloud Text-to-Speech) لتقديم الخدمة فقط. تتم معالجة المدفوعات حصرياً عبر بوابة Ziina المرخصة في دولة الإمارات العربية المتحدة، ولا نخزن بيانات البطاقات البنكية على خوادمنا.
               </p>
-              <h3 className="text-lg font-black text-slate-900 dark:text-white">4. حقوقك: التصدير والحذف</h3>
+              <h3 className="text-lg font-black text-slate-900 dark:text-white">4. حقوقك: التصدير والحذف وملفات الارتباط</h3>
               <p>
-                يمكنك في أي وقت تصدير نسخة من بياناتك أو حذف حسابك نهائياً من صفحة «ملفي الشخصي»، أو التواصل معنا عبر support@msoms.ai.
+                يمكنك في أي وقت تصدير نسخة من بياناتك أو حذف حسابك نهائياً من صفحة «ملفي الشخصي»، أو التواصل معنا عبر <span dir="ltr" className="inline-block font-mono">support@msoms.ai</span>. لا نستخدم ملفات تعريف ارتباط إعلانية أو تتبع خارجي؛ نستخدم فقط التخزين المحلي الضروري لحفظ الجلسة وتفضيل اللغة.
               </p>
             </>
           ) : (
@@ -531,9 +553,9 @@ export function PrivacyPage({ setCurrentView }) {
               <p>
                 Story prompts and narration requests are processed via Google Gemini and Google Cloud Text-to-Speech solely to generate your requested stories. Payments are processed exclusively via Ziina (UAE); Qisas does not store payment card numbers on its servers.
               </p>
-              <h3 className="text-lg font-black text-slate-900 dark:text-white">4. Your Rights: Data Export & Deletion</h3>
+              <h3 className="text-lg font-black text-slate-900 dark:text-white">4. Your Rights: Data Export, Deletion & Cookies</h3>
               <p>
-                You may export your data (JSON) or permanently delete your account at any time from your Profile page, or email support@msoms.ai for assistance.
+                You may export your data (JSON) or permanently delete your account at any time from your Profile page, or email <span dir="ltr" className="inline-block font-mono">support@msoms.ai</span> for assistance. Qisas does not use third-party advertising or tracking cookies; only essential browser storage is used to maintain your session and language preference.
               </p>
             </>
           )}

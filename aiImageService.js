@@ -16,8 +16,7 @@ export async function buildGeminiVisualPrompt({
   slideIndex = 0,
   characters = [],
   userFeedback = '',
-  artStyle = 'Colored Pencil',
-  customFilename = null
+  artStyle = 'Colored Pencil'
 }) {
   const apiKey = process.env.GEMINI_API_KEY;
 
@@ -220,7 +219,8 @@ export async function generateAndSaveSlideImage({
   outputDir,
   lang = 'ar',
   userFeedback = '',
-  artStyle = 'Colored Pencil'
+  artStyle = 'Colored Pencil',
+  customFilename = null
 }) {
   const visualPrompt = await buildGeminiVisualPrompt({
     slideText,

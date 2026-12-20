@@ -64,6 +64,13 @@ const authCodeRateLimiter = createRateLimiter({
   message: 'Too many verification code requests. Please wait 15 minutes before trying again.'
 });
 
+const authLoginRateLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 15,
+  keyGenerator: (req) => `${req.ip || 'ip'}:${String(req.body?.email || '').toLowerCase().trim()}`,
+  message: 'Too many sign-in attempts. Please wait 15 minutes and try again.'
+});
+
 const feedbackRateLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
   max: 5,
@@ -730,7 +737,7 @@ app.post('/api/auth/resend-otp', authCodeRateLimiter, async (req, res) => {
 });
 
 // POST /api/auth/login
-app.post('/api/auth/login', (req, res) => {
+app.post('/api/auth/login', authLoginRateLimiter, (req, res) => {
   try {
     const { email, password } = req.body;
 
@@ -1012,7 +1019,7 @@ app.delete('/api/user/account', authenticateUser, (req, res) => {
   // Remove user's personal folder if present
   if (user.userFolder) {
     try {
-      const folderPath = path.join(USERS_DIR, sanitizeIdentifier(user.userFolder));
+      const folderPath = path.join(USERS_DIR, sanitizePathSegment(user.userFolder));
       if (fs.existsSync(folderPath)) {
         fs.rmSync(folderPath, { recursive: true, force: true });
       }
@@ -1098,19 +1105,19 @@ app.get('/api/user/public/:id', (req, res) => {
   const db = readDB();
 
   // If user requested unknown or anonymous creator
-  if (!reqId || reqId === 'anonymous' || reqId === 'unknown' || reqId === 'null') {
-    const anonStories = db.stories.filter(s => (!s.authorId || s.authorName === 'مؤلف مجهول' || s.authorName === 'Anonymous Author') && s.status === 'published');
+  if (!reqId || reqId === 'anonymous' || reqId === 'unknown' || reqId === 'null' || reqId === 'u_admin') {
+    const anonStories = db.stories.filter(s => (!s.authorId || s.authorId === 'u_admin' || s.authorName === 'مؤلف مجهول' || s.authorName === 'Anonymous Author' || s.authorName === 'مدير النظام' || s.authorName === 'System Admin') && s.status === 'published');
     return res.json({
       success: true,
       profile: {
-        id: 'anonymous',
-        firstName: 'مؤلف',
-        lastName: 'مجهول',
-        displayName: 'مؤلف مجهول (كاتب زائر)',
+        id: reqId === 'u_admin' ? 'u_admin' : 'anonymous',
+        firstName: 'فريق',
+        lastName: 'قصص',
+        displayName: { ar: 'فريق قصص', en: 'Qisas Team' },
         avatarUrl: null,
         coverUrl: null,
         socialLinks: {},
-        role: 'Story Reader',
+        role: 'Editorial',
         isAnonymous: true,
         stories: anonStories
       }
@@ -1717,6 +1724,23 @@ app.get('/api/settings', (req, res) => {
   }
 });
 
+// GET /api/health - Build version & backend health check
+app.get('/api/health', (req, res) => {
+  let buildInfo = { version: '1.4.0', commit: 'unknown', buildTime: null };
+  try {
+    const infoPath = path.join(__dirname, 'dist', 'build-info.json');
+    if (fs.existsSync(infoPath)) {
+      buildInfo = JSON.parse(fs.readFileSync(infoPath, 'utf8'));
+    }
+  } catch {}
+  res.json({
+    ok: true,
+    status: 'healthy',
+    ...buildInfo,
+    uptimeSeconds: Math.round(process.uptime())
+  });
+});
+
 // GET /api/statistics - Public statistics
 app.get('/api/statistics', (req, res) => {
   try {
@@ -2164,10 +2188,29 @@ app.get('/api/categories', (req, res) => {
 });
 
 // GET /api/stories
+function normalizePublicStoryAuthor(story) {
+  if (!story) return story;
+  const rawName = String(story.authorName || '').trim();
+  const isSystemOrUnknown =
+    !rawName ||
+    story.authorId === 'u_admin' ||
+    rawName === 'مؤلف مجهول' ||
+    rawName === 'Anonymous Author' ||
+    rawName === 'مدير النظام' ||
+    rawName === 'System Admin';
+  if (!isSystemOrUnknown) return story;
+  const isArabic = story.lang === 'ar' || /[\u0600-\u06FF]/.test(story.title || story.name?.ar || '');
+  return {
+    ...story,
+    authorName: isArabic ? 'فريق قصص' : 'Qisas Team'
+  };
+}
+
+// GET /api/stories - Public library
 app.get('/api/stories', (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   const db = readDB();
-  let list = db.stories.filter((s) => s.status === 'published');
+  let list = db.stories.filter((s) => s.status === 'published').map(normalizePublicStoryAuthor);
   
   if (req.query.category) {
     list = list.filter((s) => s.category === req.query.category);
@@ -2215,7 +2258,7 @@ app.get('/api/stories/:id', (req, res) => {
     }
   }
 
-  const storyObj = { ...story };
+  const storyObj = normalizePublicStoryAuthor({ ...story });
   const userId = req.query.userId;
   if (userId) {
     const userProgress = storyObj.userProgress && storyObj.userProgress[userId] 
@@ -2244,7 +2287,7 @@ app.delete('/api/stories/:id', authenticateUser, (req, res) => {
 
   if (story.folderName) {
     try {
-      const folderPath = path.join(STORIES_DIR, sanitizeIdentifier(story.folderName));
+      const folderPath = path.join(STORIES_DIR, sanitizePathSegment(story.folderName));
       if (fs.existsSync(folderPath)) {
         fs.rmSync(folderPath, { recursive: true, force: true });
       }
@@ -2441,6 +2484,40 @@ app.post('/api/stories/start-generation', async (req, res) => {
     }
     fs.accessSync(STORIES_DIR, fs.constants.W_OK);
 
+    // Persist draft immediately so failed generations are never lost (P0-2)
+    const draftRecord = {
+      id: currentStoryId,
+      folderName,
+      name: { ar: title || 'New Story', en: title || 'New Story' },
+      title: title || 'New Story',
+      category: settings?.category || 'general',
+      lang: settings?.lang || 'ar',
+      ageGroup: settings?.ageGroup || '6-8',
+      slidesCount: planData.slides.length,
+      isAiGenerated: isAi,
+      status: 'draft',
+      generationStatus: 'processing',
+      generationError: null,
+      generationErrorId: null,
+      planData,
+      settings: {
+        category: settings?.category || 'general',
+        narratorVoice: settings?.narratorVoice || 'male',
+        artStyle: settings?.artStyle || 'Colored Pencil',
+        lang: settings?.lang || 'ar',
+        ageGroup: settings?.ageGroup || '6-8'
+      },
+      authorId: effectiveUserId || null,
+      authorName: effectiveAuthorName || (settings?.lang === 'en' ? 'Qisas Team' : 'فريق قصص'),
+      createdAt: new Date().toISOString(),
+      slides: planData.slides.map((s, idx) => ({
+        index: idx,
+        title: s.title || `Slide ${idx + 1}`,
+        text: s.text
+      }))
+    };
+    sqliteDB.saveStory(draftRecord);
+
     await addStoryJob(currentStoryId, folderName, planData, { 
       ...settings, 
       title, 
@@ -2459,6 +2536,45 @@ app.post('/api/stories/start-generation', async (req, res) => {
       creditDeducted: false
     });
   }
+});
+
+// POST /api/stories/:id/retry-generation - Retry a failed draft without losing plan/text (P0-2)
+app.post('/api/stories/:id/retry-generation', authenticateUser, async (req, res) => {
+  const db = readDB();
+  const story = (db.stories || []).find(s => s.id === req.params.id || s.folderName === req.params.id);
+  if (!story) {
+    return res.status(404).json({ success: false, message: 'Story draft not found' });
+  }
+  const isOwner = String(story.authorId || story.userId) === String(req.user.id);
+  if (!isOwner && req.user.role !== 'Admin') {
+    return res.status(403).json({ success: false, message: 'Unauthorized' });
+  }
+  if (!story.planData || !Array.isArray(story.planData.slides) || story.planData.slides.length === 0) {
+    return res.status(400).json({ success: false, message: 'This draft does not have a saved scene plan to retry.' });
+  }
+  const dbUser = (db.users || []).find(u => u.id === req.user.id);
+  if (dbUser && dbUser.role !== 'Admin' && (dbUser.freeStoriesLeft || 0) <= 0) {
+    return res.status(403).json({
+      success: false,
+      message: 'لقد استنفدت رصيد القصص المتاح لك. يرجى شراء باقة للاستمرار.'
+    });
+  }
+
+  story.generationStatus = 'processing';
+  story.generationError = null;
+  story.generationErrorId = null;
+  sqliteDB.saveStory(story);
+
+  const folderName = story.folderName || `[ID#${story.id}]_Retry`;
+  await addStoryJob(story.id, folderName, story.planData, {
+    ...(story.settings || {}),
+    title: story.title,
+    isAiGenerated: story.isAiGenerated,
+    userId: req.user.id,
+    authorName: story.authorName
+  });
+
+  res.json({ success: true, storyId: story.id, folderName });
 });
 
 // GET /api/stories/status/:storyId
@@ -2534,7 +2650,7 @@ app.post('/api/stories/finalize-generation', async (req, res) => {
 
   const isArabic = lang === 'ar' || /[\u0600-\u06FF]/.test(title);
 
-  let authorName = 'مؤلف مجهول';
+  let authorName = 'فريق قصص';
   if (userId) {
     const user = db.users.find(u => u.id === userId);
     if (user) {

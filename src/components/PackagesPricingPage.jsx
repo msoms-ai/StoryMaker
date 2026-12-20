@@ -411,7 +411,7 @@ export default function PackagesPricingPage({ setCurrentView }) {
                   <CheckCircle2 className="w-12 h-12" />
                 </div>
                 <h3 className="text-2xl font-black text-slate-900 dark:text-white">
-                  {lang === 'ar' ? 'تمت إضافة الرصيد بنجاح! 🎉' : 'Payment Successful! 🎉'}
+                  {lang === 'ar' ? 'تمت إضافة القصص لحسابك بنجاح! 🎉' : 'Payment Successful! 🎉'}
                 </h3>
                 <p className="text-sm text-slate-600 dark:text-slate-300">
                   {lang === 'ar' ? (

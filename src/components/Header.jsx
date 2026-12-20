@@ -5,7 +5,7 @@ import { BookOpen, Moon, Sun, Globe, Sparkles, User, LogIn, LogOut, ShieldCheck,
 
 export default function Header({ currentView, setCurrentView }) {
   const { lang, theme, toggleLanguage, toggleTheme, t } = useLanguage();
-  const { user, logout, openAuthModal, isAdmin, isStoryMaker, freeStoriesCount, settings } = useAuth();
+  const { user, loading: authLoading, logout, openAuthModal, isAdmin, isStoryMaker, freeStoriesCount, settings } = useAuth();
 
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
 
@@ -14,9 +14,11 @@ export default function Header({ currentView, setCurrentView }) {
       <div className="max-w-7xl mx-auto flex items-center justify-between">
         
         {/* Brand & Logo */}
-        <div 
+        <button
+          type="button"
           onClick={() => setCurrentView('landing')}
-          className="flex items-center gap-3 cursor-pointer group"
+          aria-label={lang === 'ar' ? 'العودة إلى الرئيسية' : 'Go to Home'}
+          className="flex items-center gap-3 cursor-pointer group text-start"
         >
           <div className="w-10 h-10 rx-12 bg-gradient-to-tr from-amber-500 to-indigo-600 rounded-xl flex items-center justify-center text-white shadow-lg shadow-amber-500/20 group-hover:scale-105 transition-transform">
             <BookOpen className="w-6 h-6" />
@@ -39,7 +41,7 @@ export default function Header({ currentView, setCurrentView }) {
                 : settings?.siteSubtitle) || t('appTagline')}
             </p>
           </div>
-        </div>
+        </button>
 
         {/* Action Controls */}
         <div className="flex items-center gap-1.5 sm:gap-2.5">
@@ -99,7 +101,9 @@ export default function Header({ currentView, setCurrentView }) {
           </button>
 
           {/* User Account / Login Button */}
-          {user ? (
+          {authLoading ? (
+            <div className="w-24 h-9 rounded-2xl bg-slate-200 dark:bg-slate-800 animate-pulse" aria-hidden="true" />
+          ) : user ? (
             <div className={`relative ${lang === 'ar' ? 'font-arabic' : ''}`}>
               <button
                 onClick={() => setUserDropdownOpen(!userDropdownOpen)}

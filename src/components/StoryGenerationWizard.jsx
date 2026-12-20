@@ -26,7 +26,11 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
 
   const [storyName, setStoryName] = useState(() => sessionStorage.getItem('wizard_storyName') || '');
   const [categories, setCategories] = useState([]);
-  const [selectedCategory, setSelectedCategory] = useState(() => sessionStorage.getItem('wizard_category') || 'general');
+  const [categoriesError, setCategoriesError] = useState('');
+  const [categoryValidationError, setCategoryValidationError] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState(() => sessionStorage.getItem('wizard_category') || '');
+  const [targetAgeBand, setTargetAgeBand] = useState('6-8');
+  const [storyLang, setStoryLang] = useState(lang || 'ar');
   const [isRefreshingCategories, setIsRefreshingCategories] = useState(false);
   const [inputMethod, setInputMethod] = useState('paste');
   const [pastedText, setPastedText] = useState(() => sessionStorage.getItem('wizard_pastedText') || '');
@@ -137,6 +141,7 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
   // Fetch dynamic categories from server (fresh with cache-busting)
   const fetchCategories = async () => {
     setIsRefreshingCategories(true);
+    setCategoriesError('');
     try {
       const res = await fetch(`/api/categories?t=${Date.now()}`, { cache: 'no-store' });
       const data = await res.json();
@@ -146,17 +151,27 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
           if (prev && data.categories.some(c => c.id === prev)) return prev;
           return data.categories[0].id;
         });
+      } else {
+        setCategoriesError(lang === 'ar' ? 'تعذر تحميل التصنيفات.' : 'Could not load categories.');
       }
     } catch (err) {
       console.warn('Failed to fetch categories:', err);
+      setCategoriesError(lang === 'ar' ? 'تعذر الاتصال لتحميل التصنيفات.' : 'Network error loading categories.');
     } finally {
       setIsRefreshingCategories(false);
     }
   };
 
-  // Load dynamic categories on mount
+  // Load dynamic categories on mount & check if resuming a retried draft
   useEffect(() => {
     fetchCategories();
+    const resumeId = sessionStorage.getItem('wizard_resumeStoryId');
+    const resumeFolder = sessionStorage.getItem('wizard_resumeFolderName');
+    if (resumeId) {
+      sessionStorage.removeItem('wizard_resumeStoryId');
+      sessionStorage.removeItem('wizard_resumeFolderName');
+      startPollingJob(resumeId, resumeFolder || resumeId);
+    }
     return () => {
       stopAllAudio();
     };
@@ -204,11 +219,11 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
   };
 
   const getAuthorDisplayName = () => {
-    if (!user) return lang === 'ar' ? 'مؤلف مجهول' : 'Anonymous Author';
+    if (!user) return lang === 'ar' ? 'فريق قصص' : 'Qisas Team';
     if (user.firstName) {
       return `${user.firstName} ${user.lastName || ''}`.trim();
     }
-    return user.username || (user.email ? user.email.split('@')[0] : (lang === 'ar' ? 'مؤلف مجهول' : 'Anonymous Author'));
+    return user.username || (user.email ? user.email.split('@')[0] : (lang === 'ar' ? 'فريق قصص' : 'Qisas Team'));
   };
 
   // Clean up any active polling interval on unmount
@@ -220,6 +235,100 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
       }
     };
   }, []);
+
+  const startPollingJob = (storyId, folderName) => {
+    if (pollIntervalRef.current) {
+      clearInterval(pollIntervalRef.current);
+      pollIntervalRef.current = null;
+    }
+    setGenError(null);
+    setStep(5);
+    setIsGenerating(true);
+    setGenStage('text');
+    setGenProgressIndex(0);
+    if (storyId) {
+      sessionStorage.setItem('wizard_resumeStoryId', storyId);
+      sessionStorage.setItem('wizard_resumeFolderName', folderName || storyId);
+    }
+
+    const pollQueryId = encodeURIComponent(storyId || folderName);
+    let consecutiveFailures = 0;
+
+    pollIntervalRef.current = setInterval(async () => {
+      try {
+        const statusRes = await fetch(`/api/stories/status/${pollQueryId}`);
+        const statusData = await statusRes.json().catch(() => ({}));
+
+        if (!statusRes.ok || !statusData.success) {
+          consecutiveFailures += 1;
+          if (consecutiveFailures >= 5) {
+            clearInterval(pollIntervalRef.current);
+            pollIntervalRef.current = null;
+            setIsGenerating(false);
+            setGenError({
+              message: statusData.message || (lang === 'ar' ? 'انقطع الاتصال بحالة التوليد أو تعذر العثور على المهمة.' : 'Lost connection to generation job or job not found.'),
+              errorId: statusData.errorId || null,
+              creditDeducted: false
+            });
+          }
+          return;
+        }
+
+        consecutiveFailures = 0;
+
+        if (statusData.status === 'processing' || statusData.status === 'queued') {
+          if (statusData.stage) {
+            const s = String(statusData.stage).toLowerCase();
+            if (s.includes('voice')) setGenStage('voice');
+            else if (s.includes('image')) setGenStage('image');
+            else setGenStage('text');
+          }
+          if (statusData.slideIndex !== undefined) {
+            setGenProgressIndex(statusData.slideIndex);
+          }
+          if (statusData.totalSlides && statusData.totalSlides > 0) {
+            setTotalGenSlides(statusData.totalSlides);
+          }
+        } else if (statusData.status === 'completed') {
+          clearInterval(pollIntervalRef.current);
+          pollIntervalRef.current = null;
+          sessionStorage.removeItem('wizard_resumeStoryId');
+          sessionStorage.removeItem('wizard_resumeFolderName');
+          setGenStage('finalize');
+          if (statusData.story) {
+            setDraftStory(statusData.story);
+          }
+          setStep(6);
+          setIsGenerating(false);
+          setSelectedStoryId(folderName || storyId);
+        } else if (statusData.status === 'failed') {
+          clearInterval(pollIntervalRef.current);
+          pollIntervalRef.current = null;
+          sessionStorage.removeItem('wizard_resumeStoryId');
+          sessionStorage.removeItem('wizard_resumeFolderName');
+          setIsGenerating(false);
+          setGenError({
+            message: statusData.error || (lang === 'ar' ? 'حدث خطأ غير متوقع أثناء توليد الصور أو الصوت.' : 'An unexpected error occurred while generating art or voice.'),
+            errorId: statusData.errorId || null,
+            creditDeducted: statusData.creditDeducted === true
+          });
+        }
+      } catch (err) {
+        console.error("Polling error", err);
+        consecutiveFailures += 1;
+        if (consecutiveFailures >= 5) {
+          clearInterval(pollIntervalRef.current);
+          pollIntervalRef.current = null;
+          setIsGenerating(false);
+          setGenError({
+            message: lang === 'ar' ? 'تعذر الاتصال بالخادم لمتابعة التوليد.' : 'Unable to reach server while checking generation progress.',
+            errorId: null,
+            creditDeducted: false
+          });
+        }
+      }
+    }, 2000);
+  };
 
   const handleApprovePlanStartFullGeneration = async () => {
     if (pollIntervalRef.current) {
@@ -251,11 +360,12 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
           title: planData ? planData.storyTitle : storyName,
           planData: planData,
           settings: {
-            category: selectedCategory,
+            category: selectedCategory || 'general',
             isAiGenerated: wizardMode === 'make' || sessionStorage.getItem('wizard_wasAiMade') === 'true',
             narratorVoice: narratorVoice,
             artStyle: artStyle,
-            lang: lang,
+            lang: wizardMode === 'make' ? storyLang : lang,
+            ageGroup: targetAgeBand,
             userId: user?.id,
             authorName: authorDisplayName
           }
@@ -274,82 +384,7 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
       }
       
       const { storyId, folderName } = startData;
-
-      // 2. Poll for status using clean URL-encoded storyId
-      setGenStage('text');
-      const pollQueryId = encodeURIComponent(storyId || folderName);
-      let consecutiveFailures = 0;
-
-      pollIntervalRef.current = setInterval(async () => {
-        try {
-          const statusRes = await fetch(`/api/stories/status/${pollQueryId}`);
-          const statusData = await statusRes.json().catch(() => ({}));
-
-          if (!statusRes.ok || !statusData.success) {
-            consecutiveFailures += 1;
-            if (consecutiveFailures >= 5) {
-              clearInterval(pollIntervalRef.current);
-              pollIntervalRef.current = null;
-              setIsGenerating(false);
-              setGenError({
-                message: statusData.message || (lang === 'ar' ? 'انقطع الاتصال بحالة التوليد أو تعذر العور على المهمة.' : 'Lost connection to generation job or job not found.'),
-                errorId: statusData.errorId || null,
-                creditDeducted: false
-              });
-            }
-            return;
-          }
-
-          consecutiveFailures = 0;
-
-          if (statusData.status === 'processing' || statusData.status === 'queued') {
-            if (statusData.stage) {
-              const s = String(statusData.stage).toLowerCase();
-              if (s.includes('voice')) setGenStage('voice');
-              else if (s.includes('image')) setGenStage('image');
-              else setGenStage('text');
-            }
-            if (statusData.slideIndex !== undefined) {
-              setGenProgressIndex(statusData.slideIndex);
-            }
-            if (statusData.totalSlides && statusData.totalSlides > 0) {
-              setTotalGenSlides(statusData.totalSlides);
-            }
-          } else if (statusData.status === 'completed') {
-            clearInterval(pollIntervalRef.current);
-            pollIntervalRef.current = null;
-            setGenStage('finalize');
-            if (statusData.story) {
-              setDraftStory(statusData.story);
-            }
-            setStep(6);
-            setIsGenerating(false);
-            setSelectedStoryId(folderName || storyId);
-          } else if (statusData.status === 'failed') {
-            clearInterval(pollIntervalRef.current);
-            pollIntervalRef.current = null;
-            setIsGenerating(false);
-            setGenError({
-              message: statusData.error || (lang === 'ar' ? 'حدث خطأ غير متوقع أثناء توليد الصور أو الصوت.' : 'An unexpected error occurred while generating art or voice.'),
-              errorId: statusData.errorId || null,
-              creditDeducted: statusData.creditDeducted === true
-            });
-          }
-        } catch (err) {
-          console.error("Polling error", err);
-          consecutiveFailures += 1;
-          if (consecutiveFailures >= 5) {
-            clearInterval(pollIntervalRef.current);
-            pollIntervalRef.current = null;
-            setIsGenerating(false);
-            setGenError({
-              message: lang === 'ar' ? 'تعذر الاتصال بالخادم لمتابعة التوليد.' : 'Unable to reach server while checking generation progress.',
-              errorId: null,
-              creditDeducted: false
-            });
-          }
-        }
-      }, 2000);
+      startPollingJob(storyId, folderName);
 
     } catch (err) {
       console.error(err);
@@ -501,6 +536,7 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
               onClick={() => { 
                 sessionStorage.setItem('wizard_wasAiMade', 'true');
                 setWizardMode('make'); 
+                fetchCategories();
                 setStep(10); 
               }}
               className="p-8 rounded-3xl border-4 border-transparent bg-gradient-to-br from-amber-400/20 to-amber-600/20 hover:from-amber-400 hover:to-amber-600 hover:text-white transition-all group flex flex-col items-center gap-4 shadow-lg hover:shadow-amber-500/50"
@@ -563,10 +599,64 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
                 {lang === 'ar' ? 'التصنيف' : 'Category'}
                 <div className="group relative cursor-pointer"><Info className="w-4 h-4 text-amber-500"/><div className="hidden group-hover:block absolute bottom-full mb-2 w-64 p-2 bg-black text-white text-xs rounded z-10">{lang === 'ar' ? 'اختر تصنيف القصة' : 'Choose story category'}</div></div>
               </label>
-              <select value={selectedCategory} onChange={e => setSelectedCategory(e.target.value)} className="w-full p-3 rounded-xl bg-slate-100 dark:bg-slate-900 border">
-                {categories.map(cat => (
-                  <option key={cat.id} value={cat.id}>{cat.name[lang] || cat.name.en || cat.name.ar}</option>
-                ))}
+              {isRefreshingCategories && categories.length === 0 ? (
+                <div className="w-full p-3 rounded-xl bg-slate-100 dark:bg-slate-900 border text-sm text-slate-500">
+                  {lang === 'ar' ? 'جاري تحميل التصنيفات...' : 'Loading categories...'}
+                </div>
+              ) : categoriesError && categories.length === 0 ? (
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-rose-500 font-bold">{categoriesError}</span>
+                  <button type="button" onClick={fetchCategories} className="px-3 py-1.5 rounded-lg bg-amber-500 text-white text-xs font-bold">
+                    {lang === 'ar' ? 'إعادة المحاولة' : 'Retry'}
+                  </button>
+                </div>
+              ) : (
+                <select
+                  value={selectedCategory}
+                  onChange={e => { setSelectedCategory(e.target.value); setCategoryValidationError(''); }}
+                  aria-label={lang === 'ar' ? 'التصنيف' : 'Category'}
+                  className="w-full p-3 rounded-xl bg-slate-100 dark:bg-slate-900 border"
+                >
+                  <option value="" disabled>{lang === 'ar' ? 'اختر تصنيف القصة...' : 'Select a category...'}</option>
+                  {categories.map(cat => (
+                    <option key={cat.id} value={cat.id}>{cat.name?.[lang] || cat.name?.en || cat.name?.ar || cat.id}</option>
+                  ))}
+                </select>
+              )}
+              {categoryValidationError && (
+                <p className="text-xs text-rose-600 font-bold">{categoryValidationError}</p>
+              )}
+            </div>
+
+            {/* Target Age Band & Story Language (P2-6) */}
+            <div className="space-y-2 relative">
+              <label className="font-bold text-slate-700 dark:text-slate-300 block">
+                {lang === 'ar' ? 'الفئة العمرية المستهدفة' : 'Target Reader Age'}
+              </label>
+              <select
+                value={targetAgeBand}
+                onChange={e => setTargetAgeBand(e.target.value)}
+                aria-label={lang === 'ar' ? 'الفئة العمرية المستهدفة' : 'Target Reader Age'}
+                className="w-full p-3 rounded-xl bg-slate-100 dark:bg-slate-900 border"
+              >
+                <option value="3-5">{lang === 'ar' ? '3–5 سنوات (بسيط جداً)' : 'Ages 3–5 (Early Reader)'}</option>
+                <option value="6-8">{lang === 'ar' ? '6–8 سنوات (متوسط)' : 'Ages 6–8 (Developing)'}</option>
+                <option value="9-12">{lang === 'ar' ? '9–12 سنة (متقدم)' : 'Ages 9–12 (Fluent)'}</option>
+              </select>
+            </div>
+
+            <div className="space-y-2 relative">
+              <label className="font-bold text-slate-700 dark:text-slate-300 block">
+                {lang === 'ar' ? 'لغة القصة' : 'Story Language'}
+              </label>
+              <select
+                value={storyLang}
+                onChange={e => setStoryLang(e.target.value)}
+                aria-label={lang === 'ar' ? 'لغة القصة' : 'Story Language'}
+                className="w-full p-3 rounded-xl bg-slate-100 dark:bg-slate-900 border"
+              >
+                <option value="ar">{lang === 'ar' ? 'العربية' : 'Arabic'}</option>
+                <option value="en">{lang === 'ar' ? 'الإنجليزية' : 'English'}</option>
               </select>
             </div>
 
@@ -694,15 +784,22 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
           <div className="p-3.5 rounded-2xl bg-indigo-500/10 border border-indigo-500/30 text-xs text-slate-700 dark:text-slate-300 flex items-start gap-2.5 mt-4">
             <Info className="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
             <span>
-              {lang === 'ar'
-                ? 'سلامة الأطفال أولاً: يرجى التأكد من ملاءمة الفكرة والشخصيات للأطفال (3–12 سنة) وخلوها من العنف أو المحتوى غير اللائق. يمكنك الإبلاغ عن أي محتوى غير مناسب عبر support@msoms.ai.'
-                : 'Child Safety First: Please ensure your story idea and characters are appropriate for children (ages 3–12) and free from violence or unsuitable themes. Report any unsafe output via support@msoms.ai.'}
+              {lang === 'ar' ? (
+                <>سلامة الأطفال أولاً: يرجى التأكد من ملاءمة الفكرة والشخصيات للأطفال (3–12 سنة) وخلوها من العنف أو المحتوى غير اللائق. يمكنك الإبلاغ عن أي محتوى غير مناسب عبر <span dir="ltr" className="inline-block font-mono">support@msoms.ai</span>.</>
+              ) : (
+                <>Child Safety First: Please ensure your story idea and characters are appropriate for children (ages 3–12) and free from violence or unsuitable themes. Report any unsafe output via <span dir="ltr" className="inline-block font-mono">support@msoms.ai</span>.</>
+              )}
             </span>
           </div>
 
           <div className="flex justify-end pt-4 mt-4 border-t border-slate-200 dark:border-slate-800">
             <button
               onClick={async () => {
+                if (!selectedCategory) {
+                  setCategoryValidationError(lang === 'ar' ? 'يرجى اختيار تصنيف القصة أولاً.' : 'Please select a story category first.');
+                  return;
+                }
+                setCategoryValidationError('');
                 setIsGeneratingText(true);
                 setStep(11);
                 try {
@@ -713,7 +810,7 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
                       title: storyName, category: selectedCategory, characters: charactersList,
                       mainIdea, events: eventsText, location: locationText, timePeriod,
                       moral: moralText, outcome: outcomeText, languageDifficulty,
-                      grammarFocus, vocabList, fixedLines, lang
+                      grammarFocus, vocabList, fixedLines, lang: storyLang, ageGroup: targetAgeBand
                     })
                   });
                   const data = await res.json();
@@ -1389,8 +1486,8 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
               )}
               <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
                 {lang === 'ar'
-                  ? 'لم يتم خصم أي رصيد قصة من حسابك، وتم الاحتفاظ بنص القصة وخطتها للمحاولة مرة أخرى.'
-                  : 'No story credit was deducted. Your reviewed text and scene plan have been preserved.'}
+                  ? 'لم يتم خصم أي قصة من رصيدك، وتم الاحتفاظ بنص القصة وخطتها للمحاولة مرة أخرى.'
+                  : 'No story was deducted from your balance. Your reviewed text and scene plan have been preserved.'}
               </p>
               <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
                 <button

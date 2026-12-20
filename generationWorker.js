@@ -4,6 +4,16 @@ import { generateAndSaveSlideImage } from './aiImageService.js';
 import { generateAndSaveSlideVoice } from './aiVoiceService.js';
 import { readDB, writeDB } from './sqliteDatabase.js';
 
+function withStageTimeout(promise, ms, label) {
+  let timer;
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`${label} timed out after ${Math.round(ms / 1000)}s`)), ms);
+    })
+  ]).finally(() => clearTimeout(timer));
+}
+
 export async function processStoryGeneration(job, storyId, planData, settings, updateProgress) {
   const { title, isAiGenerated, narratorVoice, artStyle, lang, userId, authorName } = settings;
   const folderName = storyId;
@@ -29,8 +39,9 @@ export async function processStoryGeneration(job, storyId, planData, settings, u
     } catch (e) {}
   }
 
+  const stableStoryId = job?.data?.storyId || (Date.now() % 100000).toString().padStart(4, '0');
   const draftStory = {
-    id: (Date.now() % 100000).toString().padStart(4, '0'),
+    id: stableStoryId,
     folderName,
     name: {
       ar: title,
@@ -39,12 +50,24 @@ export async function processStoryGeneration(job, storyId, planData, settings, u
     title,
     category: settings.category || 'general',
     lang: isArabic ? 'ar' : 'en',
+    ageGroup: settings.ageGroup || '6-8',
     readTimeMinutes: Math.ceil(totalSlides * 0.8),
     slidesCount: totalSlides,
     isAiGenerated: Boolean(isAiGenerated === true || isAiGenerated === 'true'),
     status: 'draft',
+    generationStatus: 'completed',
+    generationError: null,
+    generationErrorId: null,
+    planData,
+    settings: {
+      category: settings.category || 'general',
+      narratorVoice: narratorVoice || 'male',
+      artStyle: artStyle || 'Colored Pencil',
+      lang: isArabic ? 'ar' : 'en',
+      ageGroup: settings.ageGroup || '6-8'
+    },
     authorId: userId || null,
-    authorName: effectiveAuthorName || (isArabic ? 'مؤلف مجهول' : 'Anonymous Author'),
+    authorName: effectiveAuthorName || (isArabic ? 'فريق قصص' : 'Qisas Team'),
     readProgress: { currentSlide: 0, completed: false },
     createdAt: new Date().toISOString(),
     comments: '',
@@ -64,31 +87,39 @@ export async function processStoryGeneration(job, storyId, planData, settings, u
     let currentSlide = planData.slides[i];
     let slideText = currentSlide.text;
     
-    // B. Generate Image
-    const imgFilename = await generateAndSaveSlideImage({
-      folderName, 
-      slideIndex: i, 
-      slideText, 
-      storyTitle: title, 
-      category: settings.category, 
-      characters: planData.characters || [], 
-      outputDir: imgDir,
-      lang, 
-      userFeedback: '', 
-      artStyle
-    });
+    // B. Generate Image (bounded by 120s stage timeout)
+    const imgFilename = await withStageTimeout(
+      generateAndSaveSlideImage({
+        folderName, 
+        slideIndex: i, 
+        slideText, 
+        storyTitle: title, 
+        category: settings.category, 
+        characters: planData.characters || [], 
+        outputDir: imgDir,
+        lang, 
+        userFeedback: '', 
+        artStyle
+      }),
+      120000,
+      `Slide ${i + 1} illustration`
+    );
 
-    // C. Generate Voice
+    // C. Generate Voice (bounded by 60s stage timeout)
     const voiceProgress = Math.round(((i + 0.8) / totalSlides) * 90);
     updateProgress({ slideIndex: i, totalSlides, stage: 'voice', progress: voiceProgress });
-    const voiceFilename = await generateAndSaveSlideVoice({
-      outputDir: voiceDir, 
-      slideIndex: i, 
-      slideText, 
-      lang,
-      voiceGender: narratorVoice || 'male',
-      voiceRole: currentSlide.voiceRole || currentSlide.speakerRole || null
-    });
+    const voiceFilename = await withStageTimeout(
+      generateAndSaveSlideVoice({
+        outputDir: voiceDir, 
+        slideIndex: i, 
+        slideText, 
+        lang,
+        voiceGender: narratorVoice || 'male',
+        voiceRole: currentSlide.voiceRole || currentSlide.speakerRole || null
+      }),
+      60000,
+      `Slide ${i + 1} narration`
+    );
 
     const encodedFolder = encodeURIComponent(folderName);
     draftStory.slides.push({
@@ -108,9 +139,18 @@ export async function processStoryGeneration(job, storyId, planData, settings, u
     draftStory.coverImage = draftStory.slides[0].imageFile;
   }
 
-  // 4. Save to Database
+  // 4. Save/Update in Database
   const db = readDB();
-  db.stories.unshift(draftStory);
+  const existingIdx = (db.stories || []).findIndex(s => s.id === draftStory.id || s.folderName === draftStory.folderName);
+  if (existingIdx >= 0) {
+    db.stories[existingIdx] = {
+      ...db.stories[existingIdx],
+      ...draftStory,
+      createdAt: db.stories[existingIdx].createdAt || draftStory.createdAt
+    };
+  } else {
+    db.stories.unshift(draftStory);
+  }
   writeDB(db);
 
   return draftStory;

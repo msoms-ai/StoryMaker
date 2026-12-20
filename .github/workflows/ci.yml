@@ -24,7 +24,10 @@ jobs:
       - name: Install Dependencies
         run: npm ci
 
-      - name: Run Automated Unit Tests (26 Security, Data & Engine Tests)
+      - name: Run Static Analysis (ESLint no-undef Gate)
+        run: npm run lint
+
+      - name: Run Automated Unit Tests
         run: npm test
 
       - name: Verify Production Vite Build

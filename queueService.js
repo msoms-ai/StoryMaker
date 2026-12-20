@@ -9,6 +9,37 @@ function createErrorId() {
   return `ERR-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
 }
 
+function toUserFriendlyError(err) {
+  const msg = String(err?.message || err || '');
+  if (/quota|429|rate limit/i.test(msg)) {
+    return 'AI service is temporarily busy. Please try again in a moment.';
+  }
+  if (/timeout|timed out|ETIMEDOUT|ECONNRESET/i.test(msg)) {
+    return 'The AI generation request timed out. Please retry from your saved draft.';
+  }
+  if (/GEMINI_API_KEY|API key/i.test(msg)) {
+    return 'Story illustration service is temporarily unavailable.';
+  }
+  return 'Story generation could not be completed. Please retry from your saved draft.';
+}
+
+function markDraftFailedInDB(storyId, folderName, errorMessage, errorId) {
+  try {
+    const db = readDB();
+    const story = (db.stories || []).find(
+      (s) => s.id === storyId || (folderName && s.folderName === folderName)
+    );
+    if (story) {
+      story.generationStatus = 'failed';
+      story.generationError = errorMessage;
+      story.generationErrorId = errorId;
+      writeDB(db);
+    }
+  } catch (e) {
+    console.warn('[Queue] Failed to persist draft error state:', e.message);
+  }
+}
+
 const REDIS_URL = process.env.REDIS_URL || 'redis://127.0.0.1:6379';
 
 let isRedisConnected = false;
@@ -89,14 +120,16 @@ async function processLocalQueue() {
   } catch (err) {
     const errorId = createErrorId();
     console.error(`[Local Fallback Worker][${errorId}] Failed story: ${storyId}:`, err);
+    const friendlyError = toUserFriendlyError(err);
     const failedPayload = {
       status: 'failed',
-      error: err?.message || 'Story generation failed',
+      error: friendlyError,
       errorId,
       creditDeducted: false
     };
     jobStatusStore.set(storyId, failedPayload);
     jobStatusStore.set(folderName, failedPayload);
+    markDraftFailedInDB(storyId, folderName, failedPayload.error, errorId);
   } finally {
     localWorkerRunning--;
     setImmediate(processLocalQueue);
@@ -169,14 +202,16 @@ export function startWorker(generateLogicCallback) {
     } catch (err) {
       const errorId = createErrorId();
       console.error(`[Worker][${errorId}] Failed story: ${storyId}`, err);
+      const friendlyError = toUserFriendlyError(err);
       const failedPayload = {
         status: 'failed',
-        error: err?.message || 'Story generation failed',
+        error: friendlyError,
         errorId,
         creditDeducted: false
       };
       jobStatusStore.set(storyId, failedPayload);
       if (folderName) jobStatusStore.set(folderName, failedPayload);
+      markDraftFailedInDB(storyId, folderName, failedPayload.error, errorId);
       throw err;
     }
   }, { 
@@ -204,7 +239,7 @@ export function startWorker(generateLogicCallback) {
     console.error(`[Worker][${errorId}] Job ${job?.id} has failed: ${err?.message || err}`);
     const payload = {
       status: 'failed',
-      error: err?.message || 'Story generation failed',
+      error: existing?.error || toUserFriendlyError(err),
       errorId,
       creditDeducted: false
     };

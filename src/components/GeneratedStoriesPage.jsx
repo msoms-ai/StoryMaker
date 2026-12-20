@@ -4,12 +4,14 @@ import { useAuth } from '../context/AuthContext';
 import { BookOpen, Clock, Layers, CheckCircle2, ArrowRight, ArrowLeft, Sparkles, Filter, User, Share2, Search } from 'lucide-react';
 import { getCategoryIconComponent } from '../categoryIcons';
 import ShareStoryModal from './ShareStoryModal';
+import { normalizeSearchText, resolveStoryAgeGroup } from '../utils/storyFilterUtils';
 
 export default function GeneratedStoriesPage({ setCurrentView, selectedCategoryFilter, setSelectedStoryId, setViewingUserId }) {
   const { lang, t } = useLanguage();
   const { user } = useAuth();
   const [stories, setStories] = useState([]);
   const [categories, setCategories] = useState([]);
+  const [categoriesLoaded, setCategoriesLoaded] = useState(false);
   const [activeFilter, setActiveFilter] = useState(selectedCategoryFilter || 'ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [langFilter, setLangFilter] = useState('ALL');
@@ -25,8 +27,9 @@ export default function GeneratedStoriesPage({ setCurrentView, selectedCategoryF
         if (data.success && Array.isArray(data.categories)) {
           setCategories(data.categories);
         }
+        setCategoriesLoaded(true);
       })
-      .catch((err) => console.warn('Failed to load categories in catalog:', err));
+      .catch((err) => { console.warn('Failed to load categories in catalog:', err); setCategoriesLoaded(true); });
   }, []);
 
   // Update activeFilter if prop changes
@@ -74,17 +77,15 @@ export default function GeneratedStoriesPage({ setCurrentView, selectedCategoryF
       if (storyLang !== langFilter) return false;
     }
     if (ageFilter !== 'ALL') {
-      const diff = String(story.difficulty || story.ageGroup || 'Normal').toLowerCase();
-      if (ageFilter === '3-5' && !diff.includes('beginner') && !diff.includes('3-5') && !diff.includes('easy')) return false;
-      if (ageFilter === '6-8' && !diff.includes('normal') && !diff.includes('6-8') && !diff.includes('medium')) return false;
-      if (ageFilter === '9-12' && !diff.includes('advanced') && !diff.includes('9-12') && !diff.includes('hard')) return false;
+      if (resolveStoryAgeGroup(story) !== ageFilter) return false;
     }
     if (searchQuery.trim()) {
-      const q = searchQuery.trim().toLowerCase();
-      const titleAr = String(story.name?.ar || '').toLowerCase();
-      const titleEn = String(story.name?.en || story.title || '').toLowerCase();
-      const author = String(story.authorName || '').toLowerCase();
-      if (!titleAr.includes(q) && !titleEn.includes(q) && !author.includes(q)) return false;
+      const q = normalizeSearchText(searchQuery);
+      const titleAr = normalizeSearchText(story.name?.ar || '');
+      const titleEn = normalizeSearchText(story.name?.en || story.title || '');
+      const author = normalizeSearchText(story.authorName || '');
+      const slidesText = normalizeSearchText((story.slides || []).map((s) => s?.text || '').join(' '));
+      if (!titleAr.includes(q) && !titleEn.includes(q) && !author.includes(q) && !slidesText.includes(q)) return false;
     }
     return true;
   });
@@ -174,7 +175,7 @@ export default function GeneratedStoriesPage({ setCurrentView, selectedCategoryF
         <span className={`text-[11px] px-2 py-0.5 rounded-full font-mono ${
           activeFilter === 'ALL' ? 'bg-black/20 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
         }`}>
-          {totalPublishedCount}
+          {categoriesLoaded ? totalPublishedCount : '—'}
         </span>
       </button>
 
@@ -353,7 +354,7 @@ export default function GeneratedStoriesPage({ setCurrentView, selectedCategoryF
                   <div className="flex items-center justify-between text-xs font-bold text-slate-500 pt-2 border-t border-slate-200 dark:border-slate-800">
                     <span className="flex items-center gap-1">
                       <Layers className="w-4 h-4 text-amber-500" />
-                      {story.slidesCount} {t('slidesCount')}
+                      <span>{story.slidesCount} {t('slidesCount')}</span>
                     </span>
                     <span className="flex items-center gap-1">
                       <Clock className="w-4 h-4 text-indigo-500" />

@@ -83,6 +83,14 @@ function MainRouter() {
   const { lang } = useLanguage();
 
   const [profileSourceView, setProfileSourceView] = useState('stories-list');
+  const [buildInfo, setBuildInfo] = useState(null);
+
+  React.useEffect(() => {
+    fetch('/api/health')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (d && d.ok) setBuildInfo(d); })
+      .catch(() => {});
+  }, []);
 
   // Sync browser Back/Forward buttons with view state
   React.useEffect(() => {
@@ -342,10 +350,15 @@ function MainRouter() {
               {lang === 'ar' ? 'سياسة الاسترجاع' : 'Refund Policy'}
             </button>
           </div>
-          <div className="text-center sm:text-end">
+          <div className="text-center sm:text-end flex flex-wrap items-center justify-center gap-3">
             <a href="https://msoms.ai" target="_blank" rel="noopener noreferrer" className="hover:text-amber-500 font-bold transition-colors">
               © 2026 Qisas · msoms.ai
             </a>
+            {buildInfo?.commit && (
+              <span dir="ltr" className="font-mono text-[11px] text-slate-400">
+                v{buildInfo.version || '1.4.0'} · {buildInfo.commit}
+              </span>
+            )}
           </div>
         </div>
       </footer>

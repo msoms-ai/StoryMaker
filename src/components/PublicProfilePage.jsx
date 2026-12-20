@@ -21,13 +21,13 @@ export default function PublicProfilePage({ userId, setCurrentView, setViewingSt
           if (targetId === 'anonymous') {
             setProfile({
               id: 'anonymous',
-              firstName: 'مؤلف',
-              lastName: 'مجهول',
-              displayName: lang === 'ar' ? 'مؤلف مجهول (كاتب زائر)' : 'Anonymous Author (Guest Storyteller)',
+              firstName: 'فريق',
+              lastName: 'قصص',
+              displayName: lang === 'ar' ? 'فريق قصص' : 'Qisas Team',
               avatarUrl: null,
               coverUrl: null,
               socialLinks: {},
-              role: 'Story Reader',
+              role: 'Editorial',
               isAnonymous: true,
               stories: []
             });
@@ -39,13 +39,13 @@ export default function PublicProfilePage({ userId, setCurrentView, setViewingSt
         if (targetId === 'anonymous') {
           setProfile({
             id: 'anonymous',
-            firstName: 'مؤلف',
-            lastName: 'مجهول',
-            displayName: lang === 'ar' ? 'مؤلف مجهول (كاتب زائر)' : 'Anonymous Author (Guest Storyteller)',
+            firstName: 'فريق',
+            lastName: 'قصص',
+            displayName: lang === 'ar' ? 'فريق قصص' : 'Qisas Team',
             avatarUrl: null,
             coverUrl: null,
             socialLinks: {},
-            role: 'Story Reader',
+            role: 'Editorial',
             isAnonymous: true,
             stories: []
           });
@@ -109,7 +109,7 @@ export default function PublicProfilePage({ userId, setCurrentView, setViewingSt
 
   const resolveProfileName = () => {
     if (isAnonymous) {
-      return lang === 'ar' ? 'مؤلف مجهول (كاتب زائر)' : 'Anonymous Author (Guest Creator)';
+      return lang === 'ar' ? 'فريق قصص' : 'Qisas Team';
     }
     if (typeof displayName === 'object' && displayName !== null) {
       return displayName[lang] || displayName.ar || displayName.en || '';

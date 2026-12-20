@@ -16,7 +16,7 @@ export default function LandingPage({ setCurrentView, setSelectedStoryId }) {
     : settings?.siteSubtitle) || t('appTagline');
 
   const [showDiceTooltip, setShowDiceTooltip] = useState(false);
-  const [stats, setStats] = useState({ totalStories: 0, totalSlides: 0, totalUsers: 0 });
+  const [stats, setStats] = useState(null);
 
   useEffect(() => {
     fetch('/api/statistics')
@@ -114,27 +114,27 @@ export default function LandingPage({ setCurrentView, setSelectedStoryId }) {
       <div className="relative z-10 grid grid-cols-2 md:grid-cols-5 gap-4 mb-16 max-w-6xl mx-auto w-full">
         <div className="glass-panel p-4 rounded-2xl text-center border border-slate-200 dark:border-slate-800 shadow-lg flex flex-col items-center justify-center gap-1">
           <Sparkles className="w-6 h-6 text-indigo-500 mb-1" />
-          <div className="text-2xl font-black text-slate-900 dark:text-white">{stats.totalAiGeneratedStories || 0}</div>
+          <div className="text-2xl font-black text-slate-900 dark:text-white">{stats ? (stats.totalAiGeneratedStories || 0) : '—'}</div>
           <div className="text-xs font-bold text-slate-500">{lang === 'ar' ? 'قصص الذكاء الاصطناعي' : 'AI Stories'}</div>
         </div>
         <div className="glass-panel p-4 rounded-2xl text-center border border-slate-200 dark:border-slate-800 shadow-lg flex flex-col items-center justify-center gap-1">
           <FileText className="w-6 h-6 text-blue-500 mb-1" />
-          <div className="text-2xl font-black text-slate-900 dark:text-white">{stats.totalConvertedStories || 0}</div>
+          <div className="text-2xl font-black text-slate-900 dark:text-white">{stats ? (stats.totalConvertedStories || 0) : '—'}</div>
           <div className="text-xs font-bold text-slate-500">{lang === 'ar' ? 'القصص المحولة' : 'Converted Stories'}</div>
         </div>
         <div className="glass-panel p-4 rounded-2xl text-center border border-slate-200 dark:border-slate-800 shadow-lg flex flex-col items-center justify-center gap-1">
           <Layers className="w-6 h-6 text-amber-500 mb-1" />
-          <div className="text-2xl font-black text-slate-900 dark:text-white">{stats.totalSlides}</div>
+          <div className="text-2xl font-black text-slate-900 dark:text-white">{stats ? (stats.totalSlides ?? 0) : '—'}</div>
           <div className="text-xs font-bold text-slate-500">{lang === 'ar' ? 'إجمالي الشرائح' : 'Total Slides'}</div>
         </div>
         <div className="glass-panel p-4 rounded-2xl text-center border border-slate-200 dark:border-slate-800 shadow-lg flex flex-col items-center justify-center gap-1">
           <Mic className="w-6 h-6 text-pink-500 mb-1" />
-          <div className="text-2xl font-black text-slate-900 dark:text-white">{stats.totalMinutesVoice || 0}</div>
+          <div className="text-2xl font-black text-slate-900 dark:text-white">{stats ? (stats.totalMinutesVoice || 0) : '—'}</div>
           <div className="text-xs font-bold text-slate-500">{lang === 'ar' ? 'دقائق صوتية' : 'Voice Minutes'}</div>
         </div>
         <div className="glass-panel p-4 rounded-2xl text-center border border-slate-200 dark:border-slate-800 shadow-lg flex flex-col items-center justify-center gap-1 col-span-2 md:col-span-1">
           <Users className="w-6 h-6 text-emerald-500 mb-1" />
-          <div className="text-2xl font-black text-slate-900 dark:text-white">{stats.totalUsers}</div>
+          <div className="text-2xl font-black text-slate-900 dark:text-white">{stats ? (stats.totalUsers ?? 0) : '—'}</div>
           <div className="text-xs font-bold text-slate-500">{lang === 'ar' ? 'المستخدمين' : 'Users'}</div>
         </div>
       </div>

@@ -4,7 +4,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { User, Mail, Phone, Instagram, Linkedin, Facebook, Camera, Shield, GraduationCap, CheckCircle2, AlertCircle, RefreshCw, Sparkles, ArrowRight, ArrowLeft, UploadCloud } from 'lucide-react';
 
 export default function UserProfilePage({ setCurrentView }) {
-  const { user, token, updateProfile, refreshUser, logout } = useAuth();
+  const { user, loading: authLoading, token, updateProfile, refreshUser, logout } = useAuth();
   const { lang } = useLanguage();
 
   // Change Password State (A-1)
@@ -46,6 +46,17 @@ export default function UserProfilePage({ setCurrentView }) {
   const [schoolIdFile, setSchoolIdFile] = useState(null);
   const [submittingTeacherReq, setSubmittingTeacherReq] = useState(false);
   const [teacherReqNotice, setTeacherReqNotice] = useState({ type: '', text: '' });
+
+  if (authLoading) {
+    return (
+      <div className="max-w-4xl mx-auto my-12 px-4">
+        <div className="glass-panel p-8 rounded-3xl space-y-4 animate-pulse">
+          <div className="h-8 w-48 rounded bg-slate-200 dark:bg-slate-800" />
+          <div className="h-32 rounded-2xl bg-slate-200 dark:bg-slate-800" />
+        </div>
+      </div>
+    );
+  }
 
   if (!user) {
     return (
@@ -339,7 +350,7 @@ export default function UserProfilePage({ setCurrentView }) {
             {/* Story Credits Card */}
             <div className="mt-4 sm:mt-0 p-4 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-md text-center min-w-[170px] flex-shrink-0">
               <span className="text-xs font-bold text-slate-500 block mb-1">
-                {lang === 'ar' ? 'القصص المتاحة للتأليف:' : 'Available Story Credits:'}
+                {lang === 'ar' ? 'القصص المتاحة للتأليف:' : 'Available Stories:'}
               </span>
               <span className="text-3xl font-black text-amber-600 dark:text-amber-400">
                 {user.role === 'Admin' ? '∞' : user.freeStoriesLeft}

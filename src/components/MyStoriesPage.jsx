@@ -6,7 +6,7 @@ import ShareStoryModal from './ShareStoryModal';
 
 export default function MyStoriesPage({ setCurrentView, setSelectedStoryId }) {
   const { lang } = useLanguage();
-  const { user, token, openAuthModal } = useAuth();
+  const { user, loading: authLoading, token, openAuthModal } = useAuth();
   const [stories, setStories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState('ALL');
@@ -38,6 +38,19 @@ export default function MyStoriesPage({ setCurrentView, setSelectedStoryId }) {
   useEffect(() => {
     loadMyStories();
   }, [token]);
+
+  if (authLoading) {
+    return (
+      <div className="max-w-6xl mx-auto px-4 py-8 grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
+        {[1, 2, 3].map((n) => (
+          <div key={n} className="glass-panel rounded-3xl p-5 space-y-3 animate-pulse">
+            <div className="h-44 rounded-2xl bg-slate-200 dark:bg-slate-800" />
+            <div className="h-4 w-2/3 rounded bg-slate-200 dark:bg-slate-800" />
+          </div>
+        ))}
+      </div>
+    );
+  }
 
   if (!user) {
     return (
@@ -99,6 +112,31 @@ export default function MyStoriesPage({ setCurrentView, setSelectedStoryId }) {
         setStories((prev) => prev.filter((s) => s.id !== story.id));
       } else {
         alert(data.message || 'Failed to delete story');
+      }
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleRetryGeneration = async (story) => {
+    setBusyId(story.id);
+    try {
+      const res = await fetch(`/api/stories/${encodeURIComponent(story.id)}/retry-generation`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const data = await res.json();
+      if (data.success) {
+        sessionStorage.setItem('wizard_resumeStoryId', data.storyId);
+        sessionStorage.setItem('wizard_resumeFolderName', data.folderName || '');
+        if (story.planData) {
+          sessionStorage.setItem('wizard_planData', JSON.stringify(story.planData));
+        }
+        sessionStorage.setItem('wizard_storyName', story.title || '');
+        sessionStorage.setItem('wizard_step', '5');
+        setCurrentView('wizard');
+      } else {
+        alert(data.message || 'Failed to retry generation');
       }
     } finally {
       setBusyId(null);
@@ -223,32 +261,54 @@ export default function MyStoriesPage({ setCurrentView, setSelectedStoryId }) {
                     <p className="text-xs text-slate-500 mt-1">
                       {story.slidesCount || story.slides?.length || 0} {lang === 'ar' ? 'مشاهد' : 'scenes'}
                     </p>
+                    {story.generationStatus === 'failed' && (
+                      <div className="mt-2 p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-[11px] text-rose-600 dark:text-rose-400 space-y-1">
+                        <p className="font-bold">
+                          {lang === 'ar' ? 'فشل التوليد — يمكنك إعادة المحاولة بدون خصم رصيد إضافي' : 'Generation failed — retry without extra charge'}
+                        </p>
+                        {story.generationError && <p className="line-clamp-2">{story.generationError}</p>}
+                        {story.generationErrorId && <p className="font-mono text-[10px]">ID: {story.generationErrorId}</p>}
+                      </div>
+                    )}
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
-                    <button
-                      onClick={() => {
-                        setSelectedStoryId(story.id);
-                        setCurrentView('reader');
-                      }}
-                      className="flex-1 py-2 px-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs text-center"
-                    >
-                      {lang === 'ar' ? 'قراءة' : 'Read'}
-                    </button>
+                    {story.generationStatus === 'failed' ? (
+                      <button
+                        disabled={busyId === story.id}
+                        onClick={() => handleRetryGeneration(story)}
+                        className="flex-1 py-2 px-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs text-center flex items-center justify-center gap-1.5"
+                      >
+                        <RefreshCw className={`w-3.5 h-3.5 ${busyId === story.id ? 'animate-spin' : ''}`} />
+                        <span>{lang === 'ar' ? 'إعادة التوليد' : 'Retry Generation'}</span>
+                      </button>
+                    ) : (
+                      <>
+                        <button
+                          onClick={() => {
+                            setSelectedStoryId(story.id);
+                            setCurrentView('reader');
+                          }}
+                          className="flex-1 py-2 px-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs text-center"
+                        >
+                          {lang === 'ar' ? 'قراءة' : 'Read'}
+                        </button>
 
-                    <button
-                      disabled={busyId === story.id}
-                      onClick={() => handleToggleStatus(story)}
-                      className="py-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs"
-                    >
-                      {busyId === story.id ? (
-                        <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                      ) : story.status === 'published' ? (
-                        lang === 'ar' ? 'تحويل لخاصة' : 'Unpublish'
-                      ) : (
-                        lang === 'ar' ? 'نشر' : 'Publish'
-                      )}
-                    </button>
+                        <button
+                          disabled={busyId === story.id}
+                          onClick={() => handleToggleStatus(story)}
+                          className="py-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs"
+                        >
+                          {busyId === story.id ? (
+                            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                          ) : story.status === 'published' ? (
+                            lang === 'ar' ? 'تحويل لخاصة' : 'Unpublish'
+                          ) : (
+                            lang === 'ar' ? 'نشر' : 'Publish'
+                          )}
+                        </button>
+                      </>
+                    )}
 
                     {story.status === 'published' && (
                       <button

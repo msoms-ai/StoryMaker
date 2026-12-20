@@ -112,9 +112,10 @@ export default function StoryCategoriesPage({ setCurrentView, setSelectedCategor
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6 perspective-1000">
           
           {/* Card 0: "All Stories" (جميع القصص) */}
-          <div
+          <button
+            type="button"
             onClick={() => handleCategoryClick('ALL')}
-            className="group relative p-6 rounded-3xl glass-panel border border-amber-500/30 dark:border-amber-500/20 bg-gradient-to-b from-amber-500/10 via-transparent to-transparent cursor-pointer transform hover:-translate-y-2 hover:rotate-1 hover:shadow-2xl transition-all duration-300 flex flex-col items-center text-center justify-between"
+            className="group relative p-6 rounded-3xl glass-panel border border-amber-500/30 dark:border-amber-500/20 bg-gradient-to-b from-amber-500/10 via-transparent to-transparent cursor-pointer transform hover:-translate-y-2 hover:rotate-1 hover:shadow-2xl transition-all duration-300 flex flex-col items-center text-center justify-between w-full"
           >
             <div className="w-20 h-20 rounded-2xl bg-gradient-to-tr from-amber-500 via-orange-500 to-rose-500 flex items-center justify-center text-white shadow-xl shadow-amber-500/20 group-hover:scale-110 transition-transform mb-4">
               <Sparkles className="w-10 h-10 animate-pulse" />
@@ -132,7 +133,7 @@ export default function StoryCategoriesPage({ setCurrentView, setSelectedCategor
             <div className="px-4 py-1.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 font-bold text-xs border border-amber-500/20">
               {totalPublishedStories} {t('storiesCountSuffix')}
             </div>
-          </div>
+          </button>
 
           {/* Dynamic Categories (Only categories with stories) */}
           {activeCategories.map((cat, idx) => {
@@ -142,10 +143,11 @@ export default function StoryCategoriesPage({ setCurrentView, setSelectedCategor
             const publishedCount = cat.publishedStoriesCount !== undefined ? cat.publishedStoriesCount : (cat.storiesCount || 0);
 
             return (
-              <div
+              <button
+                type="button"
                 key={cat.id}
                 onClick={() => handleCategoryClick(cat.id)}
-                className="group relative p-6 rounded-3xl glass-panel border border-slate-200 dark:border-slate-800 cursor-pointer transform hover:-translate-y-2 hover:rotate-1 hover:shadow-2xl transition-all duration-300 flex flex-col items-center text-center justify-between"
+                className="group relative p-6 rounded-3xl glass-panel border border-slate-200 dark:border-slate-800 cursor-pointer transform hover:-translate-y-2 hover:rotate-1 hover:shadow-2xl transition-all duration-300 flex flex-col items-center text-center justify-between w-full"
               >
                 <div className={`w-20 h-20 rounded-2xl bg-gradient-to-tr ${gradient} flex items-center justify-center text-white shadow-xl shadow-slate-900/10 group-hover:scale-110 transition-transform mb-4`}>
                   <IconComp className="w-10 h-10" />
@@ -166,7 +168,7 @@ export default function StoryCategoriesPage({ setCurrentView, setSelectedCategor
                 <div className="px-4 py-1.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 font-bold text-xs border border-amber-500/20">
                   {publishedCount} {t('storiesCountSuffix')}
                 </div>
-              </div>
+              </button>
             );
           })}
         </div>

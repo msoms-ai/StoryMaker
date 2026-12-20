@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
+import HumanCheck from './HumanCheck';
 import { 
   X, 
   Lock, 
@@ -51,6 +52,7 @@ export default function AuthModal() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
+  const [humanVerified, setHumanVerified] = useState(false);
 
   // OTP Expiration Countdown (300s = 5 mins)
   const [otpSecondsLeft, setOtpSecondsLeft] = useState(300);
@@ -64,6 +66,7 @@ export default function AuthModal() {
     if (authModalTab === 'forgot-password') {
       setForgotEmail(email);
     }
+    setHumanVerified(false);
     setError('');
   }, [authModalTab]);
 
@@ -82,6 +85,15 @@ export default function AuthModal() {
     }, 1000);
     return () => clearInterval(timer);
   }, [resendCooldown]);
+
+  useEffect(() => {
+    if (!authModalOpen) return;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') closeAuthModal();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [authModalOpen, closeAuthModal]);
 
   if (!authModalOpen) return null;
 
@@ -205,13 +217,23 @@ export default function AuthModal() {
   };
 
   return (
-    <div className={`fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm animate-fade-in ${lang === 'ar' ? 'font-arabic' : ''}`}>
-      <div className="relative w-full max-w-md p-8 rounded-3xl glass-panel bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl">
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget) closeAuthModal();
+      }}
+      role="dialog"
+      aria-modal="true"
+      aria-label={lang === 'ar' ? 'تسجيل الدخول أو إنشاء حساب' : 'Sign In or Sign Up'}
+      className={`fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm animate-fade-in overflow-y-auto ${lang === 'ar' ? 'font-arabic' : ''}`}
+    >
+      <div className="relative w-full max-w-md max-h-[90vh] overflow-y-auto p-6 sm:p-8 rounded-3xl glass-panel bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl my-auto">
         
         {/* Close Modal Button */}
         <button
+          type="button"
           onClick={closeAuthModal}
-          className={`absolute top-5 ${lang === 'ar' ? 'left-5' : 'right-5'} p-2 rounded-xl text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors`}
+          aria-label={lang === 'ar' ? 'إغلاق النافذة' : 'Close dialog'}
+          className={`sticky top-0 z-10 float-${lang === 'ar' ? 'left' : 'right'} p-2 rounded-xl text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors`}
         >
           <X className="w-5 h-5" />
         </button>
@@ -331,9 +353,11 @@ export default function AuthModal() {
               </button>
             </div>
 
+            <HumanCheck lang={lang} onVerifyChange={setHumanVerified} />
+
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || !humanVerified}
               className="w-full py-3.5 rounded-xl bg-gradient-to-r from-amber-500 to-indigo-600 hover:from-amber-600 hover:to-indigo-700 text-white font-black text-sm transition-all shadow-lg shadow-amber-500/20 disabled:opacity-50 flex items-center justify-center gap-2"
             >
               {loading ? (
@@ -483,9 +507,11 @@ export default function AuthModal() {
               </label>
             </div>
 
+            <HumanCheck lang={lang} onVerifyChange={setHumanVerified} />
+
             <button
               type="submit"
-              disabled={loading || !isPasswordValid || !acceptedLegal}
+              disabled={loading || !isPasswordValid || !acceptedLegal || !humanVerified}
               className="w-full py-3.5 rounded-xl bg-gradient-to-r from-amber-500 to-indigo-600 hover:from-amber-600 hover:to-indigo-700 text-white font-black text-sm transition-all shadow-lg shadow-amber-500/20 disabled:opacity-50 flex items-center justify-center gap-2"
             >
               {loading ? (
@@ -520,9 +546,11 @@ export default function AuthModal() {
               </div>
             </div>
 
+            <HumanCheck lang={lang} onVerifyChange={setHumanVerified} />
+
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || !humanVerified}
               className="w-full py-3.5 rounded-xl bg-gradient-to-r from-amber-500 to-indigo-600 hover:from-amber-600 hover:to-indigo-700 text-white font-black text-sm transition-all shadow-lg shadow-amber-500/20 disabled:opacity-50 flex items-center justify-center gap-2"
             >
               {loading ? (

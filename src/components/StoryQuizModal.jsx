@@ -66,8 +66,15 @@ export default function StoryQuizModal({ isOpen, onClose, story, onRetakeSuccess
     setShowReview(false);
 
     fetch(`/api/stories/${story.id}/quiz`)
-      .then((res) => {
-        if (!res.ok) throw new Error('Failed to load quiz');
+      .then(async (res) => {
+        if (res.status === 429) {
+          throw new Error(
+            lang === 'ar'
+              ? 'تم تجاوز الحد المسموح لاختبارات الزوار مؤقتاً. يرجى تسجيل الدخول أو المحاولة بعد قليل.'
+              : 'Guest quiz limit reached. Please sign in or wait a few minutes before trying again.'
+          );
+        }
+        if (!res.ok) throw new Error(lang === 'ar' ? 'تعذر تحميل الاختبار' : 'Failed to load quiz');
         return res.json();
       })
       .then((data) => {
