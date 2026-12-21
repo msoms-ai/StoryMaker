@@ -72,8 +72,7 @@ export default function MyStoriesPage({ setCurrentView, setSelectedStoryId }) {
     );
   }
 
-  const handleToggleStatus = async (story) => {
-    const nextStatus = story.status === 'published' ? 'private' : 'published';
+  const handleSetStatus = async (story, nextStatus) => {
     setBusyId(story.id);
     try {
       const res = await fetch(`/api/stories/${encodeURIComponent(story.id)}/status`, {
@@ -93,6 +92,15 @@ export default function MyStoriesPage({ setCurrentView, setSelectedStoryId }) {
     } finally {
       setBusyId(null);
     }
+  };
+
+  const handleEditPlan = (story) => {
+    if (story.planData) {
+      sessionStorage.setItem('wizard_planData', JSON.stringify(story.planData));
+    }
+    sessionStorage.setItem('wizard_storyName', story.title || '');
+    sessionStorage.setItem('wizard_step', '4');
+    setCurrentView('wizard');
   };
 
   const handleDelete = async (story) => {
@@ -296,7 +304,7 @@ export default function MyStoriesPage({ setCurrentView, setSelectedStoryId }) {
 
                         <button
                           disabled={busyId === story.id}
-                          onClick={() => handleToggleStatus(story)}
+                          onClick={() => handleSetStatus(story, story.status === 'published' ? 'private' : 'published')}
                           className="py-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs"
                         >
                           {busyId === story.id ? (
@@ -307,6 +315,25 @@ export default function MyStoriesPage({ setCurrentView, setSelectedStoryId }) {
                             lang === 'ar' ? 'نشر' : 'Publish'
                           )}
                         </button>
+
+                        {(story.status === 'draft' || !story.status) && (
+                          <button
+                            disabled={busyId === story.id}
+                            onClick={() => handleSetStatus(story, 'private')}
+                            className="py-2 px-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 font-bold text-xs"
+                          >
+                            {lang === 'ar' ? 'حفظ كخاصة' : 'Make Private'}
+                          </button>
+                        )}
+
+                        {story.planData && (
+                          <button
+                            onClick={() => handleEditPlan(story)}
+                            className="py-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs"
+                          >
+                            {lang === 'ar' ? 'تعديل الخطة' : 'Edit'}
+                          </button>
+                        )}
                       </>
                     )}
 

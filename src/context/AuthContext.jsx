@@ -55,15 +55,22 @@ export function AuthProvider({ children }) {
       const res = await fetch('/api/auth/me', {
         headers: { Authorization: `Bearer ${authToken}` }
       });
+      if (res.status === 401 || res.status === 403) {
+        logout();
+        return;
+      }
+      if (!res.ok) {
+        // Keep session token on transient 5xx/gateway errors
+        return;
+      }
       const data = await res.json();
       if (data.success && data.user) {
         setUser(data.user);
-      } else {
+      } else if (data.message && /expired|invalid|unauthorized/i.test(data.message)) {
         logout();
       }
     } catch (err) {
-      console.error('[AuthContext] Error fetching current user:', err);
-      logout();
+      console.error('[AuthContext] Transient error fetching current user (keeping token):', err);
     } finally {
       setLoading(false);
     }

@@ -102,51 +102,62 @@ export default function StoryReaderPage({ storyId, setCurrentView, setViewingUse
     setLoadError(null);
 
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 10000);
+    const timeoutId = setTimeout(() => controller.abort(), 25000);
+    let cancelled = false;
 
     const fetchUrl = `/api/stories/${encodeURIComponent(storyId)}${user ? `?userId=${encodeURIComponent(user.id)}` : ''}`;
-    fetch(fetchUrl, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-      signal: controller.signal,
-      cache: 'no-store'
-    })
-      .then(async (res) => {
+    const loadWithRetry = async (attempt = 0) => {
+      try {
+        const res = await fetch(fetchUrl, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          signal: controller.signal,
+          cache: 'no-store'
+        });
         if (res.status === 404 || res.status === 403) {
-          setStory(null);
-          setLoadError('not-found');
-          setLoading(false);
+          if (!cancelled) {
+            setStory(null);
+            setLoadError('not-found');
+            setLoading(false);
+          }
           return;
         }
         if (!res.ok) {
           throw new Error(`HTTP ${res.status}`);
         }
         const data = await res.json();
-        if (data.success && data.story) {
-          setStory(data.story);
-          setHasBranched(Boolean(data.story?.hasBranched || data.story?.slides?.some(s => s.isBranchChoice)));
-          const userProg = user ? data.story.userProgress?.[user.id] : null;
-          const initialSlide = userProg?.currentSlide ?? data.story.readProgress?.currentSlide ?? 0;
-          setCurrentSlideIdx(initialSlide);
-          if (user && data.story.quizAttempts?.[user.id]) {
-            setUserBestQuizScore(data.story.quizAttempts[user.id].highestScore);
+        if (!cancelled) {
+          if (data.success && data.story) {
+            setStory(data.story);
+            setHasBranched(Boolean(data.story?.hasBranched || data.story?.slides?.some(s => s.isBranchChoice)));
+            const userProg = user ? data.story.userProgress?.[user.id] : null;
+            const initialSlide = userProg?.currentSlide ?? data.story.readProgress?.currentSlide ?? 0;
+            setCurrentSlideIdx(initialSlide);
+            if (user && data.story.quizAttempts?.[user.id]) {
+              setUserBestQuizScore(data.story.quizAttempts[user.id].highestScore);
+            }
+            maxReachedSlideRef.current = initialSlide;
+          } else {
+            setStory(null);
+            setLoadError('not-found');
           }
-          maxReachedSlideRef.current = initialSlide;
-        } else {
-          setStory(null);
-          setLoadError('not-found');
+          setLoading(false);
         }
-        setLoading(false);
-      })
-      .catch((err) => {
+      } catch (err) {
+        if (cancelled) return;
+        if (attempt === 0 && err?.name !== 'AbortError') {
+          setTimeout(() => { if (!cancelled) loadWithRetry(1); }, 1000);
+          return;
+        }
         setStory(null);
         setLoadError(err?.name === 'AbortError' ? 'timeout' : 'error');
         setLoading(false);
-      })
-      .finally(() => {
-        clearTimeout(timeoutId);
-      });
+      }
+    };
+
+    loadWithRetry(0);
 
     return () => {
+      cancelled = true;
       clearTimeout(timeoutId);
       controller.abort();
     };

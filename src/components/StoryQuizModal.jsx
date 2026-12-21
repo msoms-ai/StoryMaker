@@ -65,8 +65,18 @@ export default function StoryQuizModal({ isOpen, onClose, story, onRetakeSuccess
     setFinalScore(0);
     setShowReview(false);
 
-    fetch(`/api/stories/${story.id}/quiz`)
+    const token = localStorage.getItem('qisas_token');
+    fetch(`/api/stories/${story.id}/quiz`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {}
+    })
       .then(async (res) => {
+        if (res.status === 401) {
+          throw new Error(
+            lang === 'ar'
+              ? 'يرجى تسجيل الدخول لتوليد اختبار ذكاء اصطناعي جديد لهذه القصة.'
+              : 'Please sign in to generate a new AI quiz for this story.'
+          );
+        }
         if (res.status === 429) {
           throw new Error(
             lang === 'ar'

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { sqliteDB } from '../sqliteDatabase.js';
 import { normalizeSearchText, resolveStoryAgeGroup } from '../src/utils/storyFilterUtils.js';
 import { getPublishedPublicStats, canUserAccessStory } from '../publicStats.js';
+import { createRateLimiter } from '../securityGuards.js';
 
 test('Golden Story Lifecycle, Draft Recovery & Library Filters', async (t) => {
   await t.test('persists draft on generation start, records failure, and recovers on retry without double charge', () => {
@@ -176,5 +177,45 @@ test('Golden Story Lifecycle, Draft Recovery & Library Filters', async (t) => {
       story.creditDeducted = true;
     }
     assert.strictEqual(user.freeStoriesLeft, 4);
+  });
+
+  await t.test('English library search matches Fisherman, Space, and Layla across string/object titles', () => {
+    const stories = [
+      { id: '1', name: { ar: 'الصياد', en: 'The Honest Fisherman' }, title: 'الصياد' },
+      { id: '2', name: 'Journey to Space', authorName: 'Qisas Team' },
+      { id: '3', name: { ar: 'ليلى والذئب' }, title: 'Layla and the Wolf' }
+    ];
+    const matches = (q) => stories.filter((s) => {
+      const nq = normalizeSearchText(q);
+      const hay = [
+        typeof s.name === 'string' ? s.name : '',
+        s.name?.ar || '',
+        s.name?.en || '',
+        s.title || ''
+      ].map(normalizeSearchText).join(' ');
+      return hay.includes(nq);
+    });
+    assert.strictEqual(matches('Fisherman').length, 1);
+    assert.strictEqual(matches('Space').length, 1);
+    assert.strictEqual(matches('Layla').length, 1);
+  });
+
+  await t.test('Burst test: guest rate limiter blocks with 429 after max requests', () => {
+    const limiter = createRateLimiter({ windowMs: 60000, max: 12, message: 'Rate limited' });
+    let statusCode = 200;
+    let passed = 0;
+    const req = { ip: '203.0.113.10', headers: {} };
+    const res = {
+      status(code) {
+        statusCode = code;
+        return { json() {} };
+      }
+    };
+    for (let i = 0; i < 15; i++) {
+      statusCode = 200;
+      limiter(req, res, () => { passed++; });
+    }
+    assert.strictEqual(passed, 12, 'First 12 requests should pass');
+    assert.strictEqual(statusCode, 429, 'Requests beyond max must be throttled with 429');
   });
 });

@@ -208,7 +208,10 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
       const data = await res.json();
       if (data.success) {
         setPlanData(data.plan);
-        if (data.plan.storyTitle) setStoryName(data.plan.storyTitle);
+        // Preserve user-entered title; only fill if user left title blank
+        if (!storyName.trim() && data.plan.storyTitle) {
+          setStoryName(data.plan.storyTitle);
+        }
         if (data.plan.slides) setTotalGenSlides(data.plan.slides.length);
       }
     } catch (err) {
@@ -300,7 +303,7 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
           }
           setStep(6);
           setIsGenerating(false);
-          setSelectedStoryId(folderName || storyId);
+          setSelectedStoryId(storyId || folderName);
           if (refreshUser) refreshUser();
         } else if (statusData.status === 'failed') {
           clearInterval(pollIntervalRef.current);
@@ -358,7 +361,7 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
           ...(token ? { 'Authorization': `Bearer ${token}` } : {})
         },
         body: JSON.stringify({ 
-          title: planData ? planData.storyTitle : storyName,
+          title: storyName.trim() || (planData ? planData.storyTitle : 'New Story'),
           planData: planData,
           settings: {
             category: selectedCategory || 'general',
@@ -496,7 +499,7 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
       sessionStorage.removeItem('wizard_wasAiMade');
       setDraftStory(null);
       setPlanData(null);
-      setOutcomeStatus('saved');
+      setOutcomeStatus('saved-private');
       setStep(8);
     } else if (action === 'reject') {
       await fetch(`/api/stories/${draftStory.id}/status`, {
@@ -1797,6 +1800,22 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
               <h3 className="text-3xl font-black text-slate-900 dark:text-white">
                 {lang === 'ar' ? 'الخطوة 8: تم حفظ القصة ونشرها بنجاح في المكتبة! 🎉' : 'Step 8: Story published successfully in library! 🎉'}
               </h3>
+            </div>
+          )}
+
+          {outcomeStatus === 'saved-private' && (
+            <div className="space-y-4">
+              <div className="w-20 h-20 mx-auto rounded-full bg-amber-500/20 text-amber-500 flex items-center justify-center">
+                <Lock className="w-12 h-12" />
+              </div>
+              <h3 className="text-3xl font-black text-slate-900 dark:text-white">
+                {lang === 'ar' ? 'الخطوة 8: تم حفظ القصة كقصة خاصة في «قصصي»! 🔒' : 'Step 8: Story saved privately to My Stories! 🔒'}
+              </h3>
+              <p className="text-sm text-slate-500 dark:text-slate-400">
+                {lang === 'ar'
+                  ? 'يمكنك قراءتها أو نشرها للمكتبة العامة في أي وقت من صفحة «قصصي».'
+                  : 'Only you can open it. You can publish it to the public library anytime from My Stories.'}
+              </p>
             </div>
           )}
 

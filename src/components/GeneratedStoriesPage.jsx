@@ -81,11 +81,24 @@ export default function GeneratedStoriesPage({ setCurrentView, selectedCategoryF
     }
     if (searchQuery.trim()) {
       const q = normalizeSearchText(searchQuery);
+      const nameStr = typeof story.name === 'string' ? normalizeSearchText(story.name) : '';
       const titleAr = normalizeSearchText(story.name?.ar || '');
       const titleEn = normalizeSearchText(story.name?.en || story.title || '');
+      const titleDirect = normalizeSearchText(story.title || '');
       const author = normalizeSearchText(story.authorName || '');
-      const slidesText = normalizeSearchText((story.slides || []).map((s) => s?.text || '').join(' '));
-      if (!titleAr.includes(q) && !titleEn.includes(q) && !author.includes(q) && !slidesText.includes(q)) return false;
+      const category = normalizeSearchText(story.category || '');
+      const slidesText = normalizeSearchText((story.slides || []).map((s) => `${s?.title || ''} ${s?.text || ''}`).join(' '));
+      if (
+        !nameStr.includes(q) &&
+        !titleAr.includes(q) &&
+        !titleEn.includes(q) &&
+        !titleDirect.includes(q) &&
+        !author.includes(q) &&
+        !category.includes(q) &&
+        !slidesText.includes(q)
+      ) {
+        return false;
+      }
     }
     return true;
   });

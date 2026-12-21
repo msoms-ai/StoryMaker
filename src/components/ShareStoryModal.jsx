@@ -159,7 +159,8 @@ export default function ShareStoryModal({ isOpen, onClose, story, lang = 'ar' })
 
   if (!isOpen || !story) return null;
 
-  const storyId = story.id || story.folderName;
+  const rawFolderMatch = typeof story.folderName === 'string' ? story.folderName.match(/^\[ID#([^\]]+)\]/) : null;
+  const storyId = story.id || (rawFolderMatch ? rawFolderMatch[1] : story.folderName);
   const storyTitle = (typeof story.name === 'object' && story.name !== null
     ? (story.name[lang] || story.name.ar || story.name.en)
     : story.name) || story.title || (lang === 'ar' ? 'قصة تفاعلية' : 'Interactive Story');
@@ -282,8 +283,14 @@ export default function ShareStoryModal({ isOpen, onClose, story, lang = 'ar' })
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm animate-fade-in">
-      <div className={`relative w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 p-6 sm:p-8 space-y-6 ${lang === 'ar' ? 'font-arabic' : ''}`}>
+    <div
+      onClick={(e) => { if (e.target === e.currentTarget && onClose) onClose(); }}
+      role="dialog"
+      aria-modal="true"
+      aria-label={lang === 'ar' ? 'مشاركة القصة' : 'Share Story'}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm animate-fade-in"
+    >
+      <div className={`relative w-full max-w-lg max-h-[90vh] overflow-y-auto bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 p-6 sm:p-8 space-y-6 ${lang === 'ar' ? 'font-arabic' : ''}`}>
         
         {/* Header */}
         <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
@@ -294,7 +301,9 @@ export default function ShareStoryModal({ isOpen, onClose, story, lang = 'ar' })
             </h3>
           </div>
           <button
+            type="button"
             onClick={onClose}
+            aria-label={lang === 'ar' ? 'إغلاق نافذة المشاركة' : 'Close share dialog'}
             className="p-2 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
           >
             <X className="w-5 h-5" />

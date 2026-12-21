@@ -17,7 +17,7 @@ import { startWorker, addStoryJob, jobStatusStore, getStoryJobStatus, addVideoJo
 import { processStoryGeneration } from './generationWorker.js';
 
 import multer from 'multer';
-import { documentFileFilter, teacherProofFileFilter, sanitizePromptInput, sanitizePathSegment } from './securityGuards.js';
+import { documentFileFilter, teacherProofFileFilter, sanitizePromptInput, sanitizePathSegment, createRateLimiter } from './securityGuards.js';
 import { sqliteDB, readDB, writeDB } from './sqliteDatabase.js';
 import { getPublishedPublicStats, canUserAccessStory } from './publicStats.js';
 
@@ -33,30 +33,6 @@ const require = createRequire(import.meta.url);
 const pdfParse = require('pdf-parse');
 
 dotenv.config();
-
-// Lightweight in-memory sliding-window rate limiter (P0-3 / P0-4)
-function createRateLimiter({ windowMs = 15 * 60 * 1000, max = 10, keyGenerator, message }) {
-  const hits = new Map();
-  return (req, res, next) => {
-    const now = Date.now();
-    const key = keyGenerator ? keyGenerator(req) : (req.ip || req.headers['x-forwarded-for'] || 'unknown');
-    const timestamps = (hits.get(key) || []).filter((ts) => now - ts < windowMs);
-    if (timestamps.length >= max) {
-      return res.status(429).json({
-        success: false,
-        message: message || 'Too many requests. Please wait a few minutes and try again.'
-      });
-    }
-    timestamps.push(now);
-    hits.set(key, timestamps);
-    if (hits.size > 5000) {
-      for (const [k, arr] of hits.entries()) {
-        if (arr.every((ts) => now - ts >= windowMs)) hits.delete(k);
-      }
-    }
-    next();
-  };
-}
 
 const authCodeRateLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
@@ -3066,8 +3042,24 @@ app.get('/api/stories/:id/quiz', guestQuizRateLimiter, async (req, res) => {
   try {
     let pool = story.quizPool;
 
-    // Generate pool if not cached yet
+    // Generate pool if not cached yet (paid AI call: requires authenticated user)
     if (!pool || !Array.isArray(pool) || pool.length < 8) {
+      let hasValidAuth = false;
+      const authHeader = req.headers.authorization;
+      if (authHeader && authHeader.startsWith('Bearer ')) {
+        try {
+          jwt.verify(authHeader.split(' ')[1], JWT_SECRET);
+          hasValidAuth = true;
+        } catch {}
+      }
+      if (!hasValidAuth) {
+        return res.status(401).json({
+          success: false,
+          requiresAuth: true,
+          message: 'Please sign in to generate a new AI quiz for this story.'
+        });
+      }
+
       const storyTitle = (typeof story.name === 'object' && story.name 
         ? (story.name[story.lang] || story.name.ar || story.name.en) 
         : story.name) || story.title;

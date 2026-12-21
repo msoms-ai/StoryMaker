@@ -105,3 +105,29 @@ export function teacherProofFileFilter(req, file, cb) {
     cb(new Error('Invalid ID proof file. Only JPG, PNG, WebP images and PDF documents under 5MB are allowed.'));
   }
 }
+
+/**
+ * Lightweight in-memory sliding-window rate limiter.
+ */
+export function createRateLimiter({ windowMs = 15 * 60 * 1000, max = 10, keyGenerator, message } = {}) {
+  const hits = new Map();
+  return (req, res, next) => {
+    const now = Date.now();
+    const key = keyGenerator ? keyGenerator(req) : (req.ip || req.headers?.['x-forwarded-for'] || 'unknown');
+    const timestamps = (hits.get(key) || []).filter((ts) => now - ts < windowMs);
+    if (timestamps.length >= max) {
+      return res.status(429).json({
+        success: false,
+        message: message || 'Too many requests. Please wait a few minutes and try again.'
+      });
+    }
+    timestamps.push(now);
+    hits.set(key, timestamps);
+    if (hits.size > 5000) {
+      for (const [k, arr] of hits.entries()) {
+        if (arr.every((ts) => now - ts >= windowMs)) hits.delete(k);
+      }
+    }
+    next();
+  };
+}
