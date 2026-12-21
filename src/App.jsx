@@ -352,7 +352,7 @@ function MainRouter() {
           </div>
           <div className="text-center sm:text-end flex flex-wrap items-center justify-center gap-3">
             <a href="https://msoms.ai" target="_blank" rel="noopener noreferrer" className="hover:text-amber-500 font-bold transition-colors">
-              © 2026 Qisas · msoms.ai
+              © 2026 MSOMS Ai (FZE) · SRTIP License #20462
             </a>
             {buildInfo?.commit && (
               <span dir="ltr" className="font-mono text-[11px] text-slate-400">

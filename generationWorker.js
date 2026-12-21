@@ -139,14 +139,30 @@ export async function processStoryGeneration(job, storyId, planData, settings, u
     draftStory.coverImage = draftStory.slides[0].imageFile;
   }
 
-  // 4. Save/Update in Database
+  // 4. Save/Update in Database & Idempotently Deduct 1 Story on Successful Completion
   const db = readDB();
   const existingIdx = (db.stories || []).findIndex(s => s.id === draftStory.id || s.folderName === draftStory.folderName);
+  const existingStory = existingIdx >= 0 ? db.stories[existingIdx] : null;
+  let creditDeducted = Boolean(existingStory?.creditDeducted);
+
+  if (!creditDeducted && userId) {
+    const dbUser = (db.users || []).find(u => u.id === userId);
+    if (dbUser && dbUser.role !== 'Admin') {
+      if ((dbUser.freeStoriesLeft || 0) > 0) {
+        dbUser.freeStoriesLeft -= 1;
+      }
+      creditDeducted = true;
+      draftStory.creditDeductedAt = new Date().toISOString();
+      console.log(`[Worker] Deducted 1 story from ${dbUser.email} on completion. Remaining balance: ${dbUser.freeStoriesLeft}`);
+    }
+  }
+  draftStory.creditDeducted = creditDeducted;
+
   if (existingIdx >= 0) {
     db.stories[existingIdx] = {
-      ...db.stories[existingIdx],
+      ...existingStory,
       ...draftStory,
-      createdAt: db.stories[existingIdx].createdAt || draftStory.createdAt
+      createdAt: existingStory.createdAt || draftStory.createdAt
     };
   } else {
     db.stories.unshift(draftStory);

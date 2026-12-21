@@ -358,7 +358,7 @@ export default function UserProfilePage({ setCurrentView }) {
               <span className="text-xs text-slate-400 block mt-1">
                 {lang === 'ar' ? 'قصة متبقية' : 'stories left'}
               </span>
-              {user.role === 'Story Reader' && (
+              {(user.role === 'Story Creator' || user.role === 'Story Reader') && (
                 <button
                   onClick={() => setCurrentView('packages')}
                   className="mt-2 text-xs font-black text-indigo-600 dark:text-indigo-400 hover:underline block mx-auto"

@@ -384,7 +384,7 @@ export default function AdminDashboardPage({ setCurrentView }) {
               <option value="ALL">{lang === 'ar' ? 'كافة الأدوار' : 'All Roles'}</option>
               <option value="Admin">{lang === 'ar' ? 'مدير النظام (Admin)' : 'Admin'}</option>
               <option value="Story Maker">{lang === 'ar' ? 'صانع قصص (Story Maker)' : 'Story Maker'}</option>
-              <option value="Story Reader">{lang === 'ar' ? 'قارئ قصص (Story Reader)' : 'Story Reader'}</option>
+              <option value="Story Creator">{lang === 'ar' ? 'مؤلف القصص (Story Creator)' : 'Story Creator'}</option>
             </select>
           </div>
         </div>
@@ -435,7 +435,7 @@ export default function AdminDashboardPage({ setCurrentView }) {
                     >
                       <option value="Admin">Admin</option>
                       <option value="Story Maker">Story Maker</option>
-                      <option value="Story Reader">Story Reader</option>
+                      <option value="Story Creator">Story Creator</option>
                     </select>
                   </td>
 

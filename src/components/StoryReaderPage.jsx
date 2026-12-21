@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useLanguage } from '../context/LanguageContext';
 import confetti from 'canvas-confetti';
-import { ArrowRight, ArrowLeft, Volume2, Pause, SkipForward, Maximize, AlertCircle, Play, CheckCircle2, User, Sparkles, Share2, Video, HelpCircle, Award, Mic, Compass, Palette, ChevronDown } from 'lucide-react';
+import { ArrowRight, ArrowLeft, Volume2, Pause, SkipForward, Maximize, AlertCircle, Play, CheckCircle2, User, Sparkles, Share2, Video, HelpCircle, Award, Mic, Compass, Palette, ChevronDown, BookOpen } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import EnhancedAudioPlayer from './EnhancedAudioPlayer';
 import SoundscapePlayer from './SoundscapePlayer';
@@ -15,10 +15,11 @@ import VisualHotspotOverlay from './VisualHotspotOverlay';
 
 export default function StoryReaderPage({ storyId, setCurrentView, setViewingUserId }) {
   const { lang, dir, t } = useLanguage();
-  const { user, token, openAuthModal } = useAuth();
+  const { user, token, loading: authLoading, openAuthModal } = useAuth();
   
   const [story, setStory] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
   const [currentSlideIdx, setCurrentSlideIdx] = useState(0);
   const [isShaking, setIsShaking] = useState(false);
   const [showToastNotice, setShowToastNotice] = useState(false);
@@ -94,13 +95,32 @@ export default function StoryReaderPage({ storyId, setCurrentView, setViewingUse
     };
   }, [storyId, story?.folderName]);
 
-  // Fetch story data by storyId
+  // Fetch story data by storyId (waits for auth restoration, sends token for owner drafts, enforces timeout)
   useEffect(() => {
-    if (!storyId) return;
-    const fetchUrl = `/api/stories/${storyId}${user ? `?userId=${user.id}` : ''}`;
-    fetch(fetchUrl)
-      .then((res) => res.json())
-      .then((data) => {
+    if (!storyId || authLoading) return;
+    setLoading(true);
+    setLoadError(null);
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 10000);
+
+    const fetchUrl = `/api/stories/${encodeURIComponent(storyId)}${user ? `?userId=${encodeURIComponent(user.id)}` : ''}`;
+    fetch(fetchUrl, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      signal: controller.signal,
+      cache: 'no-store'
+    })
+      .then(async (res) => {
+        if (res.status === 404 || res.status === 403) {
+          setStory(null);
+          setLoadError('not-found');
+          setLoading(false);
+          return;
+        }
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+        const data = await res.json();
         if (data.success && data.story) {
           setStory(data.story);
           setHasBranched(Boolean(data.story?.hasBranched || data.story?.slides?.some(s => s.isBranchChoice)));
@@ -111,11 +131,26 @@ export default function StoryReaderPage({ storyId, setCurrentView, setViewingUse
             setUserBestQuizScore(data.story.quizAttempts[user.id].highestScore);
           }
           maxReachedSlideRef.current = initialSlide;
+        } else {
+          setStory(null);
+          setLoadError('not-found');
         }
         setLoading(false);
       })
-      .catch(() => setLoading(false));
-  }, [storyId]);
+      .catch((err) => {
+        setStory(null);
+        setLoadError(err?.name === 'AbortError' ? 'timeout' : 'error');
+        setLoading(false);
+      })
+      .finally(() => {
+        clearTimeout(timeoutId);
+      });
+
+    return () => {
+      clearTimeout(timeoutId);
+      controller.abort();
+    };
+  }, [storyId, authLoading, token, user?.id]);
 
   // Handle slide change with speed-reading protection check
   const changeSlide = (newIdx) => {
@@ -218,15 +253,68 @@ export default function StoryReaderPage({ storyId, setCurrentView, setViewingUse
     }, 350);
   };
 
-  if (loading || !story) {
+  if (loading) {
     return (
-      <div className="min-h-[60vh] flex items-center justify-center p-8">
+      <div className="min-h-[60vh] flex flex-col items-center justify-center p-8 gap-3">
         <Sparkles className="w-10 h-10 text-amber-500 animate-spin" />
+        <p className="text-sm font-bold text-slate-500">
+          {lang === 'ar' ? 'جاري تحميل القصة...' : 'Loading story...'}
+        </p>
       </div>
     );
   }
 
-  const currentSlide = story.slides[currentSlideIdx];
+  if (loadError || !story || !Array.isArray(story.slides) || story.slides.length === 0) {
+    const isNotFound = loadError === 'not-found' || !story;
+    return (
+      <div className={`max-w-lg mx-auto my-16 p-8 text-center glass-panel rounded-3xl space-y-5 ${lang === 'ar' ? 'font-arabic' : ''}`}>
+        <BookOpen className="w-12 h-12 text-amber-500 mx-auto" />
+        <h2 className="text-2xl font-black text-slate-900 dark:text-white">
+          {isNotFound
+            ? (lang === 'ar' ? 'القصة غير متوفرة أو خاصة' : 'Story Not Found or Private')
+            : loadError === 'timeout'
+            ? (lang === 'ar' ? 'انتهت مهلة تحميل القصة' : 'Story Loading Timed Out')
+            : (lang === 'ar' ? 'تعذر تحميل القصة' : 'Unable to Load Story')}
+        </h2>
+        <p className="text-sm text-slate-500 dark:text-slate-400">
+          {isNotFound && !user
+            ? (lang === 'ar'
+                ? 'قد تكون هذه القصة غير منشورة أو خاصة بمالكها. إذا كانت قصتك، سجّل الدخول لفتحها.'
+                : 'This story may be unpublished or private to its owner. If it is yours, sign in to open it.')
+            : (lang === 'ar'
+                ? 'لم نتمكن من العثور على هذه القصة أو عرضها حالياً.'
+                : 'We could not find or load this story right now.')}
+        </p>
+        <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+          {isNotFound && !user && openAuthModal && (
+            <button
+              type="button"
+              onClick={() => openAuthModal('login')}
+              className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-sm shadow-md"
+            >
+              {lang === 'ar' ? 'تسجيل الدخول' : 'Sign In'}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setCurrentView('stories-list')}
+            className="px-5 py-2.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-100 font-bold text-sm"
+          >
+            {lang === 'ar' ? 'تصفح المكتبة' : 'Browse Library'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setCurrentView('landing')}
+            className="px-5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-900 text-slate-700 dark:text-slate-300 font-bold text-sm"
+          >
+            {lang === 'ar' ? 'العودة للرئيسية' : 'Go Home'}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const currentSlide = story.slides[currentSlideIdx] || story.slides[0];
   const progressPercent = Math.round(((currentSlideIdx + 1) / story.slides.length) * 100);
 
   return (

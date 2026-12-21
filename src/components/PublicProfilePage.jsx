@@ -170,7 +170,7 @@ export default function PublicProfilePage({ userId, setCurrentView, setViewingSt
                 {isAnonymous ? (lang === 'ar' ? 'كاتب زائر' : 'Guest Creator') :
                  role === 'Admin' ? (lang === 'ar' ? 'مدير النظام' : 'Admin') : 
                  role === 'Story Maker' ? (lang === 'ar' ? 'صانع قصص' : 'Story Maker') : 
-                 (lang === 'ar' ? 'قارئ قصص' : 'Story Reader')}
+                 (lang === 'ar' ? 'مؤلف القصص' : 'Story Creator')}
               </span>
               {isAnonymous && (
                 <p className="mt-2 text-xs text-slate-500 max-w-md">

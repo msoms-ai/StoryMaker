@@ -22,7 +22,7 @@ export default function AdminSettingsPage({ setCurrentView }) {
   const [siteSubtitleAr, setSiteSubtitleAr] = useState('منصة تأليف ورواية القصص التفاعلية للأطفال بالذكاء الاصطناعي');
   const [siteSubtitleEn, setSiteSubtitleEn] = useState('AI-Powered Interactive Illustrated Story Creator & Narrator for Children');
   const [arabicFont, setArabicFont] = useState('Cairo');
-  const [defaultRole, setDefaultRole] = useState('Story Reader');
+  const [defaultRole, setDefaultRole] = useState('Story Creator');
   const [defaultFreeStories, setDefaultFreeStories] = useState(5);
   const [maintenanceMode, setMaintenanceMode] = useState(false);
   const [categories, setCategories] = useState([]);
@@ -67,7 +67,7 @@ export default function AdminSettingsPage({ setCurrentView }) {
         }
 
         setArabicFont(data.settings.arabicFont || 'Cairo');
-        setDefaultRole(data.settings.defaultRole || 'Story Reader');
+        setDefaultRole(data.settings.defaultRole || 'Story Creator');
         setDefaultFreeStories(data.settings.defaultFreeStories !== undefined ? data.settings.defaultFreeStories : 5);
         setMaintenanceMode(Boolean(data.settings.maintenanceMode));
       }
@@ -425,7 +425,7 @@ export default function AdminSettingsPage({ setCurrentView }) {
                 onChange={(e) => setDefaultRole(e.target.value)}
                 className="w-full px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-bold focus:outline-none"
               >
-                <option value="Story Reader">{lang === 'ar' ? 'قارئ قصص (Story Reader)' : 'Story Reader'}</option>
+                <option value="Story Creator">{lang === 'ar' ? 'مؤلف القصص (Story Creator)' : 'Story Creator'}</option>
                 <option value="Story Maker">{lang === 'ar' ? 'صانع قصص (Story Maker)' : 'Story Maker'}</option>
               </select>
             </div>

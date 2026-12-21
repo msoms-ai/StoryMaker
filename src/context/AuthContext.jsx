@@ -215,7 +215,7 @@ export function AuthProvider({ children }) {
   // Role & Permissions Helper Getters
   const isAdmin = user?.role === 'Admin';
   const isStoryMaker = user?.role === 'Story Maker' || isAdmin;
-  const isStoryReader = user?.role === 'Story Reader';
+  const isStoryReader = user?.role === 'Story Creator' || user?.role === 'Story Reader';
   const freeStoriesCount = user?.freeStoriesLeft ?? 0;
   const canCreateStory = isAdmin || isStoryMaker || freeStoriesCount > 0;
 

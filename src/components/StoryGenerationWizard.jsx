@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
-import { Compass, Wand2, Moon, Rocket, Search, GraduationCap, Heart, Landmark, Upload, FileText, Link as LinkIcon, Check, CheckCircle2, Trash2, RotateCcw, ArrowRight, ArrowLeft, Sparkles, FolderPlus, Image as ImageIcon, Volume2, VolumeX, Users, Palette, Mic, BookOpen, RefreshCw, User, Edit2, Save, X, Plus, Info } from 'lucide-react';
+import { Compass, Wand2, Moon, Rocket, Search, GraduationCap, Heart, Landmark, Upload, FileText, Link as LinkIcon, Check, CheckCircle2, Trash2, RotateCcw, ArrowRight, ArrowLeft, Sparkles, FolderPlus, Image as ImageIcon, Volume2, VolumeX, Users, Palette, Mic, BookOpen, RefreshCw, User, Edit2, Save, X, Plus, Info, Lock } from 'lucide-react';
 import EnhancedAudioPlayer from './EnhancedAudioPlayer';
 import { getCategoryIconComponent } from '../categoryIcons';
 
@@ -301,6 +301,7 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
           setStep(6);
           setIsGenerating(false);
           setSelectedStoryId(folderName || storyId);
+          if (refreshUser) refreshUser();
         } else if (statusData.status === 'failed') {
           clearInterval(pollIntervalRef.current);
           pollIntervalRef.current = null;
@@ -467,6 +468,30 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
         }
       } catch (e) {
         console.warn('Story status update error:', e);
+      }
+      sessionStorage.removeItem('wizard_wasAiMade');
+      setDraftStory(null);
+      setPlanData(null);
+      setOutcomeStatus('saved');
+      setStep(8);
+    } else if (action === 'private') {
+      const isAi = wizardMode === 'make' || sessionStorage.getItem('wizard_wasAiMade') === 'true' || draftStory.isAiGenerated === true;
+      try {
+        await fetch(`/api/stories/${draftStory.id}/status`, {
+          method: 'POST',
+          headers: { 
+            'Content-Type': 'application/json',
+            ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+          },
+          body: JSON.stringify({ 
+            status: 'private',
+            userId: user?.id || null,
+            authorName: authorDisplayName,
+            isAiGenerated: isAi
+          })
+        });
+      } catch (e) {
+        console.warn('Private save error:', e);
       }
       sessionStorage.removeItem('wizard_wasAiMade');
       setDraftStory(null);
@@ -1396,7 +1421,7 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
               <div className="p-4 rounded-2xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
                   <span className="font-bold text-slate-800 dark:text-slate-200">
-                    {lang === 'ar' ? 'تكلفة التوليد: 1 قصة (تُخصم فقط عند النشر/الاكتمال)' : 'Generation Cost: 1 story (deducted only on completion/publish)'}
+                    {lang === 'ar' ? 'تكلفة التوليد: 1 قصة (تُخصم مرة واحدة عند اكتمال التوليد بنجاح)' : 'Generation Cost: 1 story (deducted once upon successful generation completion)'}
                   </span>
                   <span className="font-black text-indigo-600 dark:text-indigo-400">
                     {user?.role === 'Admin'
@@ -1708,8 +1733,9 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
             {lang === 'ar' ? 'الخطوة 7: اتخاذ القرار والتأكيد النهائي' : 'Step 7: Final Decision & Confirmation'}
           </h3>
 
-          <div className="grid sm:grid-cols-3 gap-4">
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <button
+              type="button"
               onClick={() => handleDecision('approve')}
               className="p-6 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold transition-all shadow-lg flex flex-col items-center gap-3 text-center"
             >
@@ -1718,6 +1744,16 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
             </button>
 
             <button
+              type="button"
+              onClick={() => handleDecision('private')}
+              className="p-6 rounded-2xl bg-amber-500 hover:bg-amber-600 text-white font-bold transition-all shadow-lg flex flex-col items-center gap-3 text-center"
+            >
+              <Lock className="w-10 h-10" />
+              <span>{lang === 'ar' ? 'حفظ كقصة خاصة 🔒' : 'Save as Private 🔒'}</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => handleDecision('reject')}
               className="p-6 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white font-bold transition-all shadow-lg flex flex-col items-center gap-3 text-center"
             >
@@ -1726,6 +1762,7 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
             </button>
 
             <button
+              type="button"
               onClick={() => handleDecision('redo')}
               className="p-6 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold transition-all shadow-lg flex flex-col items-center gap-3 text-center"
             >

@@ -19,6 +19,7 @@ import { processStoryGeneration } from './generationWorker.js';
 import multer from 'multer';
 import { documentFileFilter, teacherProofFileFilter, sanitizePromptInput, sanitizePathSegment } from './securityGuards.js';
 import { sqliteDB, readDB, writeDB } from './sqliteDatabase.js';
+import { getPublishedPublicStats, canUserAccessStory } from './publicStats.js';
 
 try {
   startWorker(processStoryGeneration);
@@ -393,7 +394,7 @@ const DEFAULT_SETTINGS = {
     en: 'AI-Powered Interactive Illustrated Story Creator & Narrator for Children'
   },
   arabicFont: 'Cairo',
-  defaultRole: 'Story Reader',
+  defaultRole: 'Story Creator',
   defaultFreeStories: 5,
   maintenanceMode: false
 };
@@ -401,7 +402,7 @@ const DEFAULT_SETTINGS = {
 const DEFAULT_ROLES = [
   { id: 'Admin', name: { ar: 'مدير النظام', en: 'Administrator' }, permissions: ['all'] },
   { id: 'Story Maker', name: { ar: 'صانع القصص (معلم)', en: 'Story Maker (Teacher)' }, permissions: ['create_story', 'edit_story', 'delete_story', 'read_story'] },
-  { id: 'Story Reader', name: { ar: 'قارئ القصص', en: 'Story Reader' }, permissions: ['read_story', 'create_limited_story'] }
+  { id: 'Story Creator', name: { ar: 'مؤلف القصص', en: 'Story Creator' }, permissions: ['read_story', 'create_story'] }
 ];
 
 function initDatabase() {
@@ -587,7 +588,7 @@ app.post('/api/auth/signup', authCodeRateLimiter, async (req, res) => {
         passwordHash,
         firstName: firstName || '',
         lastName: lastName || '',
-        role: db.settings.defaultRole || 'Story Reader',
+        role: db.settings.defaultRole || 'Story Creator',
         isVerified: false,
         status: 'active',
         freeStoriesLeft: db.settings.defaultFreeStories !== undefined ? db.settings.defaultFreeStories : 5,
@@ -1330,9 +1331,9 @@ app.post('/api/user/request-story-maker', authenticateUser, teacherIdUpload.sing
 // -------------------------------------------------------------
 
 const PACKAGES = [
-  { id: 'pack_20', storiesCount: 20, price: 29, currency: 'AED', name: { ar: 'باقة 20 قصة', en: '20 Stories Package' } },
-  { id: 'pack_50', storiesCount: 50, price: 59, currency: 'AED', name: { ar: 'باقة 50 قصة (الأكثر شعبية)', en: '50 Stories Package (Most Popular)' }, popular: true },
-  { id: 'pack_100', storiesCount: 100, price: 99, currency: 'AED', name: { ar: 'باقة 100 قصة (باقة المدارس)', en: '100 Stories Package (Schools Tier)' } }
+  { id: 'pack_20', storiesCount: 20, price: 29, currency: 'AED', name: { ar: 'باقة الانطلاق', en: 'Starter Pack' } },
+  { id: 'pack_50', storiesCount: 50, price: 59, currency: 'AED', name: { ar: 'باقة المعلم المبدع', en: 'Creative Teacher Pack' }, popular: true },
+  { id: 'pack_100', storiesCount: 100, price: 99, currency: 'AED', name: { ar: 'باقة المدارس والمؤسسات', en: 'Schools & Institutions Pack' } }
 ];
 
 const ZIINA_API_BASE_URL = 'https://api-v2.ziina.com/api';
@@ -1741,23 +1742,11 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-// GET /api/statistics - Public statistics
+// GET /api/statistics - Public statistics (published stories only via shared helper)
 app.get('/api/statistics', (req, res) => {
   try {
     const db = readDB();
-    const stories = db.stories || [];
-    const users = db.users || [];
-    const totalStories = stories.length;
-    const publishedStories = stories.filter(s => s.status === 'published' || !s.status).length;
-    const categoriesCount = (db.categories || []).length;
-    const totalSlides = stories.reduce((acc, story) => acc + (story.slidesCount || story.slides?.length || 0), 0);
-    const totalUsers = users.length;
-    const totalAiGeneratedStories = stories.filter(s => s.isAiGenerated === true).length;
-    const totalConvertedStories = totalStories - totalAiGeneratedStories;
-    // Estimate 15 seconds of voice per slide (15/60 = 0.25 minutes)
-    const totalMinutesVoice = Math.round(totalSlides * 0.25);
-    
-    res.json({ success: true, stats: { totalStories, publishedStories, categoriesCount, totalSlides, totalUsers, totalAiGeneratedStories, totalConvertedStories, totalMinutesVoice } });
+    res.json({ success: true, stats: getPublishedPublicStats(db) });
   } catch (err) {
     console.error('Statistics error:', err);
     res.status(500).json({ success: false, message: err.message, stats: { totalStories: 0, totalSlides: 0, totalUsers: 0 } });
@@ -2242,8 +2231,8 @@ app.get('/api/stories/:id', (req, res) => {
     return res.status(404).json({ success: false, message: 'Story not found' });
   }
 
-  // Enforce access control on non-published (draft/private) stories (P1-10 IDOR fix)
-  if (story.status && story.status !== 'published') {
+  // Enforce access control on non-published (draft/private) stories (Task 1 & P1-10)
+  if (story.status !== 'published') {
     let requester = null;
     const authHeader = req.headers.authorization;
     if (authHeader && authHeader.startsWith('Bearer ')) {
@@ -2251,10 +2240,8 @@ app.get('/api/stories/:id', (req, res) => {
         requester = jwt.verify(authHeader.split(' ')[1], JWT_SECRET);
       } catch (e) {}
     }
-    const isOwner = requester && String(requester.id) === String(story.authorId || story.userId);
-    const isPrivileged = requester && (requester.role === 'Admin' || requester.role === 'Story Maker');
-    if (!isOwner && !isPrivileged) {
-      return res.status(403).json({ success: false, message: 'This story is private or in draft.' });
+    if (!canUserAccessStory(story, requester)) {
+      return res.status(404).json({ success: false, message: 'Story not found' });
     }
   }
 
@@ -2655,8 +2642,8 @@ app.post('/api/stories/finalize-generation', async (req, res) => {
     const user = db.users.find(u => u.id === userId);
     if (user) {
       authorName = `${user.firstName} ${user.lastName}`.trim() || user.email;
-      // Deduct 1 story if user is Story Reader
-      if (user.role === 'Story Reader' && user.freeStoriesLeft > 0) {
+      // Deduct 1 story if not already deducted
+      if (user.role !== 'Admin' && user.freeStoriesLeft > 0) {
         user.freeStoriesLeft--;
       }
     }
@@ -2727,7 +2714,8 @@ app.post('/api/stories/:id/status', authenticateUser, (req, res) => {
     writeDB(db);
     return res.json({ success: true, action: 'deleted' });
   } else {
-    story.status = 'published';
+    const targetStatus = status === 'private' ? 'private' : (status === 'draft' ? 'draft' : 'published');
+    story.status = targetStatus;
 
     // Securely tie author to authenticated user
     const publishingUser = db.users.find(u => u.id === currentUser.id);
@@ -2736,13 +2724,13 @@ app.post('/api/stories/:id/status', authenticateUser, (req, res) => {
       const fullName = (publishingUser.firstName ? `${publishingUser.firstName} ${publishingUser.lastName || ''}`.trim() : (publishingUser.username || publishingUser.email?.split('@')[0]));
       story.authorName = fullName || authorName || story.authorName;
 
-      // Deduct 1 credit if not already deducted and user is not Admin
+      // Idempotent safety guard: only deduct if not already deducted on generation completion
       if (!story.creditDeducted && publishingUser.role !== 'Admin') {
         if ((publishingUser.freeStoriesLeft || 0) > 0) {
           publishingUser.freeStoriesLeft -= 1;
         }
         story.creditDeducted = true;
-        console.log(`[Story Status] Deducted 1 credit from user ${publishingUser.email}. Remaining balance: ${publishingUser.freeStoriesLeft}`);
+        console.log(`[Story Status] Deducted 1 story from user ${publishingUser.email}. Remaining balance: ${publishingUser.freeStoriesLeft}`);
       }
     } else {
       story.authorId = currentUser.id;
@@ -2756,7 +2744,7 @@ app.post('/api/stories/:id/status', authenticateUser, (req, res) => {
     writeDB(db);
     return res.json({
       success: true,
-      action: 'published',
+      action: targetStatus,
       story,
       user: publishingUser ? sanitizeUser(publishingUser) : null,
       freeStoriesLeft: publishingUser ? publishingUser.freeStoriesLeft : undefined

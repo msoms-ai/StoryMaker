@@ -58,7 +58,7 @@ const PACKAGES_CONFIG = [
     storiesCount: 100,
     price: 99,
     currency: 'AED',
-    title: { ar: 'باقة المدارس والمؤسسات', en: 'Schools & Pro Pack' },
+    title: { ar: 'باقة المدارس والمؤسسات', en: 'Schools & Institutions Pack' },
     subtitle: { ar: '100 قصة للمناهج والأنشطة', en: '100 Stories for Classrooms' },
     badge: { ar: 'القيمة الفضلى للمدارس 🏫', en: 'Best Value for Schools 🏫' },
     features: [

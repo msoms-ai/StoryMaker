@@ -47,19 +47,19 @@ export function AboutPage({ setCurrentView }) {
           {lang === 'ar' ? (
             <>
               <p className="text-lg font-bold text-slate-900 dark:text-slate-100">
-                منصة "قصص" (Qisas) هي منصة رائدة تهدف إلى إحداث ثورة في عالم أدب وقصص الأطفال والناشئة، باستخدام أحدث تقنيات الذكاء الاصطناعي التوليدي من @ msoms.ai.
+                منصة "قصص" (Qisas) هي إحدى منصات شركة MSOMS Ai (FZE) المرخصة في مجمع الشارقة للبحوث والتكنولوجيا والابتكار (رخصة المنطقة الحرة رقم 20462)، وتهدف إلى تطوير أدب وقصص الأطفال بالذكاء الاصطناعي.
               </p>
               <p>
-                تجمع المنصة بين السرد القصصي المشوق، والرسومات التوضيحية بالقلم الرصاص (Pencil Sketching)، والسرد الصوتي الطبيعي الذكي لتوفير تجربة قراءة تفاعلية ممتعة وشاملة.
+                تجمع المنصة بين السرد القصصي المشوق، والرسومات التوضيحية، والسرد الصوتي الطبيعي الذكي لتوفير تجربة قراءة تفاعلية ممتعة وشاملة. العنوان: مكتب AI SPARK، الطابق الأول، مبنى C-C01-266، مجمع الشارقة للبحوث والتكنولوجيا والابتكار (SRTIP)، الشارقة، الإمارات العربية المتحدة.
               </p>
             </>
           ) : (
             <>
               <p className="text-lg font-bold text-slate-900 dark:text-slate-100">
-                "Qisas" is a pioneering interactive storytelling platform powered by generative AI from msoms.ai, designed to elevate children's and youth literature.
+                "Qisas" is an interactive AI storytelling platform developed and operated by MSOMS Ai (FZE), an officially licensed UAE enterprise in Sharjah Research Technology & Innovation Park (SRTIP Free Zone License No. 20462).
               </p>
               <p>
-                The platform fuses engaging storytelling, evocative pencil-sketch illustrations, and expressive human-like speech synthesis into a rich, interactive educational experience.
+                The platform fuses engaging storytelling, character-consistent illustrations, and expressive speech synthesis into a safe educational experience. Registered Office: AI SPARK Office, Level 1, Block C-C01-266, SRTIP, Sharjah, United Arab Emirates.
               </p>
             </>
           )}
@@ -339,8 +339,11 @@ export function ContactPage({ setCurrentView }) {
               {t('contactPageTitle')}
             </h2>
             <p className="text-sm text-slate-500">
-              {lang === 'ar' ? 'للإعلانات والاستفسارات التجارية:' : 'For sponsorships & commercial inquiries:'}{' '}
-              <span className="font-mono text-amber-500">contact_us@msoms.ai</span>
+              {lang === 'ar' ? (
+                <>للإعلانات والاستفسارات التجارية: <span dir="ltr" className="font-mono text-amber-500">contact_us@msoms.ai</span> — MSOMS Ai (FZE)، رخصة SRTIP رقم 20462، الشارقة، الإمارات العربية المتحدة.</>
+              ) : (
+                <>For sponsorships & commercial inquiries: <span dir="ltr" className="font-mono text-amber-500">contact_us@msoms.ai</span> — MSOMS Ai (FZE), SRTIP License No. 20462, AI SPARK Office, Level 1, Block C-C01-266, SRTIP, Sharjah, UAE.</>
+              )}
             </p>
           </div>
         </div>
@@ -538,6 +541,10 @@ export function PrivacyPage({ setCurrentView }) {
               <p>
                 يمكنك في أي وقت تصدير نسخة من بياناتك أو حذف حسابك نهائياً من صفحة «ملفي الشخصي»، أو التواصل معنا عبر <span dir="ltr" className="inline-block font-mono">support@msoms.ai</span>. لا نستخدم ملفات تعريف ارتباط إعلانية أو تتبع خارجي؛ نستخدم فقط التخزين المحلي الضروري لحفظ الجلسة وتفضيل اللغة.
               </p>
+              <h3 className="text-lg font-black text-slate-900 dark:text-white">5. الجهة القانونية المشغلة</h3>
+              <p>
+                تُشغَّل منصة قصص بواسطة شركة <strong>MSOMS Ai (FZE)</strong>، المرخصة في المنطقة الحرة لمجمع الشارقة للبحوث والتكنولوجيا والابتكار (SRTIP) برقم رخصة <strong>20462</strong> (المرسوم الأميري رقم 38 لسنة 2016)، مكتب AI SPARK، الطابق الأول، مبنى C-C01-266، الشارقة، الإمارات العربية المتحدة.
+              </p>
             </>
           ) : (
             <>
@@ -556,6 +563,10 @@ export function PrivacyPage({ setCurrentView }) {
               <h3 className="text-lg font-black text-slate-900 dark:text-white">4. Your Rights: Data Export, Deletion & Cookies</h3>
               <p>
                 You may export your data (JSON) or permanently delete your account at any time from your Profile page, or email <span dir="ltr" className="inline-block font-mono">support@msoms.ai</span> for assistance. Qisas does not use third-party advertising or tracking cookies; only essential browser storage is used to maintain your session and language preference.
+              </p>
+              <h3 className="text-lg font-black text-slate-900 dark:text-white">5. Legal Entity & Operator</h3>
+              <p>
+                Qisas is operated by <strong>MSOMS Ai (FZE)</strong>, licensed at Sharjah Research Technology & Innovation Park (SRTIP Free Zone License No. <strong>20462</strong>, Emiri Decree No. 38 of 2016), AI SPARK Office, Level 1, Block C-C01-266, SRTIP, Sharjah, United Arab Emirates.
               </p>
             </>
           )}
@@ -606,7 +617,11 @@ export function TermsPage({ setCurrentView }) {
               </p>
               <h3 className="text-lg font-black text-slate-900 dark:text-white">3. باقات القصص والرصيد</h3>
               <p>
-                تُباع الباقات بعدد القصص (20 قصة / 29 درهم، 50 قصة / 59 درهم، 100 قصة / 99 درهم) كشراء لمرة واحدة بدون اشتراك متكرر. يُخصم رصيد قصة واحدة فقط عند إتمام/نشر القصة؛ لا يتم خصم أي رصيد عند فشل التوليد.
+                تُباع الباقات بعدد القصص: باقة الانطلاق (20 قصة / 29 درهم)، باقة المعلم المبدع (50 قصة / 59 درهم)، وباقة المدارس والمؤسسات (100 قصة / 99 درهم) كشراء لمرة واحدة بدون انتهاء صلاحية، عبر بوابة Ziina. يُخصم رصيد قصة واحدة مرة واحدة فقط عند اكتمال التوليد بنجاح (سواء حفظتها كمسودة أو خاصة أو نشرتها)؛ ولا يتم خصم أي قصة عند فشل التوليد.
+              </p>
+              <h3 className="text-lg font-black text-slate-900 dark:text-white">4. الجهة المشغلة والقانون الواجب التطبيق</h3>
+              <p>
+                تخضع هذه الشروط لقوانين دولة الإمارات العربية المتحدة (الشارقة / المنطقة الحرة SRTIP). المشغّل: MSOMS Ai (FZE)، رخصة رقم 20462، مكتب AI SPARK، الطابق الأول، مبنى C-C01-266، SRTIP، الشارقة، الإمارات العربية المتحدة.
               </p>
             </>
           ) : (
@@ -621,7 +636,11 @@ export function TermsPage({ setCurrentView }) {
               </p>
               <h3 className="text-lg font-black text-slate-900 dark:text-white">3. Story Packs & Balance</h3>
               <p>
-                Story packs (20 stories / AED 29, 50 stories / AED 59, 100 stories / AED 99) are one-time purchases with no recurring subscription. One story is deducted only upon successful completion/publishing; failed generations do not deduct from your balance.
+                Story packs — Starter Pack (20 stories / AED 29), Creative Teacher Pack (50 stories / AED 59), and Schools & Institutions Pack (100 stories / AED 99) — are one-time purchases with no expiration, processed via Ziina. One story is deducted once upon successful generation completion (whether kept as draft, saved as private, or published); failed generations never deduct from your balance.
+              </p>
+              <h3 className="text-lg font-black text-slate-900 dark:text-white">4. Operator & Governing Law</h3>
+              <p>
+                These Terms are governed by the laws of the United Arab Emirates (Sharjah / SRTIP Free Zone). Operated by MSOMS Ai (FZE), SRTIP Free Zone License No. 20462, AI SPARK Office, Level 1, Block C-C01-266, SRTIP, Sharjah, UAE.
               </p>
             </>
           )}
@@ -672,7 +691,7 @@ export function RefundsPage({ setCurrentView }) {
               </p>
               <h3 className="text-lg font-black text-slate-900 dark:text-white">3. كيفية طلب الاسترجاع</h3>
               <p>
-                تواصل معنا على support@msoms.ai مع ذكر البريد الإلكتروني المسجل وتاريخ العملية، وسيتم الرد ومعالجة الطلب خلال 3–5 أيام عمل إلى وسيلة الدفع الأصلية عبر Ziina.
+                تواصل معنا على <span dir="ltr" className="inline-block font-mono">support@msoms.ai</span> مع ذكر البريد الإلكتروني المسجل وتاريخ العملية، وسيتم الرد ومعالجة الطلب خلال 3–5 أيام عمل إلى وسيلة الدفع الأصلية عبر Ziina. الجهة المشغلة: MSOMS Ai (FZE)، رخصة SRTIP رقم 20462، الشارقة، الإمارات العربية المتحدة.
               </p>
             </>
           ) : (
@@ -687,7 +706,7 @@ export function RefundsPage({ setCurrentView }) {
               </p>
               <h3 className="text-lg font-black text-slate-900 dark:text-white">3. How to Request a Refund</h3>
               <p>
-                Email support@msoms.ai with your registered email and transaction date. Approved refunds are processed back to your original payment method via Ziina within 3–5 business days.
+                Email <span dir="ltr" className="inline-block font-mono">support@msoms.ai</span> with your registered email and transaction date. Approved refunds are processed back to your original payment method via Ziina within 3–5 business days. Operated by MSOMS Ai (FZE), SRTIP Free Zone License No. 20462, AI SPARK Office, Level 1, Block C-C01-266, SRTIP, Sharjah, UAE.
               </p>
             </>
           )}

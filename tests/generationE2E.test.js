@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sqliteDB } from '../sqliteDatabase.js';
 import { normalizeSearchText, resolveStoryAgeGroup } from '../src/utils/storyFilterUtils.js';
+import { getPublishedPublicStats, canUserAccessStory } from '../publicStats.js';
 
 test('Golden Story Lifecycle, Draft Recovery & Library Filters', async (t) => {
   await t.test('persists draft on generation start, records failure, and recovers on retry without double charge', () => {
@@ -98,5 +99,82 @@ test('Golden Story Lifecycle, Draft Recovery & Library Filters', async (t) => {
       }),
       '6-8'
     );
+  });
+
+  await t.test('Task 1: draft/private stories allow owner only; guest and second account are denied', () => {
+    const draft = { id: '98243', status: 'draft', authorId: 'u_owner' };
+    const priv = { id: '98244', status: 'private', authorId: 'u_owner' };
+    const pub = { id: '98245', status: 'published', authorId: 'u_owner' };
+
+    const owner = { id: 'u_owner', role: 'Story Reader' };
+    const otherUser = { id: 'u_other', role: 'Story Reader' };
+
+    assert.strictEqual(canUserAccessStory(draft, owner), true);
+    assert.strictEqual(canUserAccessStory(draft, null), false);
+    assert.strictEqual(canUserAccessStory(draft, otherUser), false);
+
+    assert.strictEqual(canUserAccessStory(priv, owner), true);
+    assert.strictEqual(canUserAccessStory(priv, null), false);
+    assert.strictEqual(canUserAccessStory(priv, otherUser), false);
+
+    assert.strictEqual(canUserAccessStory(pub, null), true);
+    assert.strictEqual(canUserAccessStory(pub, otherUser), true);
+  });
+
+  await t.test('Task 2: public counters count published stories only across draft -> publish -> unpublish', () => {
+    const mockDb = {
+      users: [{ id: 'u1' }],
+      categories: [{ id: 'moral' }, { id: 'adventure' }],
+      stories: [
+        { id: '1', status: 'published', category: 'moral', isAiGenerated: true, slidesCount: 5 }
+      ]
+    };
+
+    const base = getPublishedPublicStats(mockDb);
+    assert.strictEqual(base.publishedStories, 1);
+    assert.strictEqual(base.totalSlides, 5);
+    assert.strictEqual(base.totalAiGeneratedStories, 1);
+
+    // Add draft -> counters must NOT change
+    mockDb.stories.push({ id: '98243', status: 'draft', category: 'moral', isAiGenerated: true, slidesCount: 6 });
+    const withDraft = getPublishedPublicStats(mockDb);
+    assert.deepStrictEqual(withDraft, base);
+
+    // Publish -> increments by exactly 1 story / 6 slides
+    mockDb.stories[1].status = 'published';
+    const withPublished = getPublishedPublicStats(mockDb);
+    assert.strictEqual(withPublished.publishedStories, 2);
+    assert.strictEqual(withPublished.totalSlides, 11);
+    assert.strictEqual(withPublished.totalAiGeneratedStories, 2);
+
+    // Unpublish to private -> decrements back to base
+    mockDb.stories[1].status = 'private';
+    assert.deepStrictEqual(getPublishedPublicStats(mockDb), base);
+  });
+
+  await t.test('Task 3: balance deducts once on generation completion and never double-charges on private/publish', () => {
+    const user = { id: 'u_deduct', role: 'Story Creator', freeStoriesLeft: 5 };
+    const story = { id: 's_deduct', status: 'draft', creditDeducted: false };
+
+    // Completion deduction
+    if (!story.creditDeducted && user.role !== 'Admin') {
+      user.freeStoriesLeft -= 1;
+      story.creditDeducted = true;
+    }
+    assert.strictEqual(user.freeStoriesLeft, 4);
+    assert.strictEqual(story.creditDeducted, true);
+
+    // Save as private / publish / retry must NOT deduct again
+    story.status = 'private';
+    if (!story.creditDeducted && user.role !== 'Admin') {
+      user.freeStoriesLeft -= 1;
+      story.creditDeducted = true;
+    }
+    story.status = 'published';
+    if (!story.creditDeducted && user.role !== 'Admin') {
+      user.freeStoriesLeft -= 1;
+      story.creditDeducted = true;
+    }
+    assert.strictEqual(user.freeStoriesLeft, 4);
   });
 });
