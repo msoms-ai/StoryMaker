@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { BookOpen, Clock, Layers, CheckCircle2, ArrowRight, ArrowLeft, Sparkles, Filter, User, Share2, Search } from 'lucide-react';
 import { getCategoryIconComponent } from '../categoryIcons';
 import ShareStoryModal from './ShareStoryModal';
-import { normalizeSearchText, resolveStoryAgeGroup } from '../utils/storyFilterUtils';
+import { storyMatchesSearch, resolveStoryAgeGroup } from '../utils/storyFilterUtils';
 
 export default function GeneratedStoriesPage({ setCurrentView, selectedCategoryFilter, setSelectedStoryId, setViewingUserId }) {
   const { lang, t } = useLanguage();
@@ -39,39 +39,27 @@ export default function GeneratedStoriesPage({ setCurrentView, selectedCategoryF
     }
   }, [selectedCategoryFilter]);
 
-  // Load stories based on active category filter
+  // Load all published stories once so category counts always reflect active age/language filters
   useEffect(() => {
     setLoading(true);
-    let url = '/api/stories';
-    if (activeFilter && activeFilter !== 'ALL') {
-      url += `?category=${encodeURIComponent(activeFilter)}`;
-    }
-    fetch(url, { cache: 'no-store' })
+    fetch('/api/stories', { cache: 'no-store' })
       .then((res) => res.json())
       .then((data) => {
-        if (data.success) {
+        if (data.success && Array.isArray(data.stories)) {
           setStories(data.stories);
         }
         setLoading(false);
       })
       .catch(() => setLoading(false));
-  }, [activeFilter]);
+  }, []);
 
   const handleStorySelect = (storyId) => {
     setSelectedStoryId(storyId);
     setCurrentView('reader');
   };
 
-  const totalPublishedCount = categories.reduce(
-    (sum, c) => sum + (c.publishedStoriesCount !== undefined ? c.publishedStoriesCount : (c.storiesCount || 0)),
-    0
-  );
-
-  const activeCategories = categories.filter(
-    (cat) => (cat.publishedStoriesCount !== undefined ? cat.publishedStoriesCount : (cat.storiesCount || 0)) > 0
-  );
-
-  const visibleStories = stories.filter((story) => {
+  // 1. Filter by language & age first so category pills reflect the active filtered set
+  const storiesMatchingAgeAndLang = stories.filter((story) => {
     if (langFilter !== 'ALL') {
       const storyLang = story.lang || (/[\u0600-\u06FF]/.test(story.title || story.name?.ar || '') ? 'ar' : 'en');
       if (storyLang !== langFilter) return false;
@@ -79,26 +67,22 @@ export default function GeneratedStoriesPage({ setCurrentView, selectedCategoryF
     if (ageFilter !== 'ALL') {
       if (resolveStoryAgeGroup(story) !== ageFilter) return false;
     }
-    if (searchQuery.trim()) {
-      const q = normalizeSearchText(searchQuery);
-      const nameStr = typeof story.name === 'string' ? normalizeSearchText(story.name) : '';
-      const titleAr = normalizeSearchText(story.name?.ar || '');
-      const titleEn = normalizeSearchText(story.name?.en || story.title || '');
-      const titleDirect = normalizeSearchText(story.title || '');
-      const author = normalizeSearchText(story.authorName || '');
-      const category = normalizeSearchText(story.category || '');
-      const slidesText = normalizeSearchText((story.slides || []).map((s) => `${s?.title || ''} ${s?.text || ''}`).join(' '));
-      if (
-        !nameStr.includes(q) &&
-        !titleAr.includes(q) &&
-        !titleEn.includes(q) &&
-        !titleDirect.includes(q) &&
-        !author.includes(q) &&
-        !category.includes(q) &&
-        !slidesText.includes(q)
-      ) {
-        return false;
-      }
+    return true;
+  });
+
+  const totalFilteredCount = storiesMatchingAgeAndLang.length;
+
+  const activeCategories = categories.filter((cat) =>
+    storiesMatchingAgeAndLang.some((s) => s.category === cat.id)
+  );
+
+  // 2. Apply selected category + search query
+  const visibleStories = storiesMatchingAgeAndLang.filter((story) => {
+    if (activeFilter && activeFilter !== 'ALL' && story.category !== activeFilter) {
+      return false;
+    }
+    if (searchQuery.trim() && !storyMatchesSearch(story, searchQuery)) {
+      return false;
     }
     return true;
   });
@@ -188,7 +172,7 @@ export default function GeneratedStoriesPage({ setCurrentView, selectedCategoryF
         <span className={`text-[11px] px-2 py-0.5 rounded-full font-mono ${
           activeFilter === 'ALL' ? 'bg-black/20 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
         }`}>
-          {categoriesLoaded ? totalPublishedCount : '—'}
+          {categoriesLoaded ? totalFilteredCount : '—'}
         </span>
       </button>
 
@@ -197,7 +181,7 @@ export default function GeneratedStoriesPage({ setCurrentView, selectedCategoryF
         const CatIcon = getCategoryIconComponent(cat.icon);
         const isSelected = activeFilter === cat.id;
         const catName = cat.name?.[lang] || cat.name?.ar || cat.name?.en || cat.name || cat.id;
-        const pubCount = cat.publishedStoriesCount !== undefined ? cat.publishedStoriesCount : (cat.storiesCount || 0);
+        const pubCount = storiesMatchingAgeAndLang.filter((s) => s.category === cat.id).length;
 
         return (
           <button

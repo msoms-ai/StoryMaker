@@ -12,6 +12,53 @@ export function normalizeSearchText(value) {
     .trim();
 }
 
+const BILINGUAL_SEARCH_ALIASES = {
+  fisherman: ['صياد', 'سمكه', 'سمك'],
+  space: ['فضاء', 'كوكب', 'قمر', 'نجوم'],
+  layla: ['ليلي'],
+  goat: ['عنزه', 'ماعز', 'جدي'],
+  turtle: ['سلحفاه'],
+  star: ['نجمه', 'نجم'],
+  adventure: ['مغامره', 'مغامرات'],
+  treasure: ['كنز'],
+  forest: ['غابه'],
+  lion: ['اسد'],
+  rabbit: ['ارنب'],
+  cat: ['قطه', 'قط'],
+  bird: ['عصفور', 'طائر']
+};
+
+/**
+ * Shared bilingual search matcher across title (AR/EN/string), author, category,
+ * slides text, and common EN<->AR story keywords.
+ */
+export function storyMatchesSearch(story, rawQuery) {
+  const q = normalizeSearchText(rawQuery);
+  if (!q) return true;
+
+  const haystackParts = [
+    typeof story?.name === 'string' ? story.name : '',
+    story?.name?.ar || '',
+    story?.name?.en || '',
+    story?.title || '',
+    story?.authorName || '',
+    story?.category || '',
+    ...(Array.isArray(story?.slides) ? story.slides.map((s) => `${s?.title || ''} ${s?.text || ''}`) : [])
+  ];
+  const haystack = normalizeSearchText(haystackParts.join(' '));
+  if (haystack.includes(q)) return true;
+
+  // Check bilingual keyword aliases (e.g. English "Fisherman" matching Arabic "الصياد")
+  const tokens = q.split(/\s+/).filter(Boolean);
+  for (const token of tokens) {
+    const aliases = BILINGUAL_SEARCH_ALIASES[token];
+    if (aliases && aliases.some((alias) => haystack.includes(normalizeSearchText(alias)))) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Resolve age band ('3-5' | '6-8' | '9-12') from explicit ageGroup,
  * difficulty, or average words/slides when legacy stories lack ageGroup.

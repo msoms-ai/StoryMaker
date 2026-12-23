@@ -42,6 +42,7 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
     return p ? JSON.parse(p) : null;
   });
   const [isPlanning, setIsPlanning] = useState(false);
+  const [planError, setPlanError] = useState(null);
   const [isUploading, setIsUploading] = useState(false);
   
   // Generation & Progress Tracker State
@@ -186,16 +187,19 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
 
   const handleAnalyzeText = async (overrideComments = '') => {
     setIsPlanning(true);
+    setPlanError(null);
     setStep(4);
     setPlanData(null); // Clear previous plan data
     
     const actualSourceText = (pastedText && pastedText.trim().length > 5) ? pastedText.trim() : storyName.trim();
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 110000);
 
     try {
-      console.log(`[Client Wizard] Sending sourceText (${actualSourceText.length} chars): "${actualSourceText.substring(0, 80)}..."`);
       const res = await fetch('/api/stories/plan', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
         body: JSON.stringify({
           title: storyName,
           category: selectedCategory,
@@ -205,18 +209,30 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
           userId: user?.id
         })
       });
-      const data = await res.json();
-      if (data.success) {
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success && data.plan) {
         setPlanData(data.plan);
         // Preserve user-entered title; only fill if user left title blank
         if (!storyName.trim() && data.plan.storyTitle) {
           setStoryName(data.plan.storyTitle);
         }
         if (data.plan.slides) setTotalGenSlides(data.plan.slides.length);
+      } else {
+        setPlanError({
+          message: data.message || (lang === 'ar' ? 'تعذر إعداد خطة المشاهد. يرجى المحاولة مرة أخرى.' : 'Failed to prepare scene plan. Please try again.'),
+          errorId: data.errorId || null
+        });
       }
     } catch (err) {
       console.error(err);
+      setPlanError({
+        message: err?.name === 'AbortError'
+          ? (lang === 'ar' ? 'انتهت مهلة إعداد خطة المشاهد. يرجى إعادة المحاولة.' : 'Scene planning timed out. Please retry.')
+          : (lang === 'ar' ? 'تعذر الاتصال بالخادم لإعداد الخطة.' : 'Network error while preparing scene plan.'),
+        errorId: null
+      });
     } finally {
+      clearTimeout(timeoutId);
       setIsPlanning(false);
     }
   };
@@ -1216,7 +1232,43 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
             </span>
           </div>
 
-          {isPlanning || !planData ? (
+          {planError && !isPlanning ? (
+            <div className="p-8 text-center space-y-4">
+              <div className="w-14 h-14 mx-auto rounded-full bg-rose-500/15 text-rose-500 flex items-center justify-center">
+                <X className="w-7 h-7" />
+              </div>
+              <h4 className="text-xl font-black text-slate-900 dark:text-white">
+                {lang === 'ar' ? 'تعذر إعداد خطة المشاهد' : 'Scene Planning Could Not Complete'}
+              </h4>
+              <p className="text-sm text-rose-600 dark:text-rose-400 bg-rose-500/10 border border-rose-500/20 rounded-xl p-3 max-w-md mx-auto">
+                {planError.message}
+              </p>
+              {planError.errorId && (
+                <p dir="ltr" className="text-xs font-mono text-slate-500">
+                  {planError.errorId}
+                </p>
+              )}
+              <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                {lang === 'ar' ? 'لم يتم خصم أي قصة من حسابك، وتم الاحتفاظ بالنص.' : 'No story was deducted from your account, and your text is preserved.'}
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => handleAnalyzeText()}
+                  className="px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-sm shadow"
+                >
+                  {lang === 'ar' ? 'إعادة المحاولة' : 'Retry Planning'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setPlanError(null); setStep(3); }}
+                  className="px-5 py-2.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold text-sm"
+                >
+                  {lang === 'ar' ? 'العودة إلى النص' : 'Back to Source Text'}
+                </button>
+              </div>
+            </div>
+          ) : isPlanning || !planData ? (
             <div className="p-10 sm:p-14 text-center space-y-6 animate-fade-in">
               <div className="relative w-24 h-24 mx-auto flex items-center justify-center">
                 <div className="absolute inset-0 rounded-full border-4 border-amber-500/20 border-t-amber-500 animate-spin"></div>
@@ -1428,20 +1480,20 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
                   </span>
                   <span className="font-black text-indigo-600 dark:text-indigo-400">
                     {user?.role === 'Admin'
-                      ? (lang === 'ar' ? 'الرصيد: غير محدود' : 'Balance: Unlimited')
+                      ? (lang === 'ar' ? 'القصص المتاحة: غير محدود' : 'Available Stories: Unlimited')
                       : (lang === 'ar'
-                          ? `رصيدك الحالي: ${user?.freeStoriesLeft ?? 0} | المتبقي بعد التوليد: ${Math.max(0, (user?.freeStoriesLeft ?? 0) - 1)}`
-                          : `Current Balance: ${user?.freeStoriesLeft ?? 0} | Remaining After: ${Math.max(0, (user?.freeStoriesLeft ?? 0) - 1)}`)}
+                          ? `القصص المتاحة: ${user?.freeStoriesLeft ?? 0} | المتبقي بعد التوليد: ${Math.max(0, (user?.freeStoriesLeft ?? 0) - 1)}`
+                          : `Available Stories: ${user?.freeStoriesLeft ?? 0} | Remaining After: ${Math.max(0, (user?.freeStoriesLeft ?? 0) - 1)}`)}
                   </span>
                 </div>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
                   {lang === 'ar'
-                    ? 'القصص المجانية الترحيبية (5 قصص) وباقات القصص لا تنتهي صلاحيتها. في حال فشل التوليد لا يتم خصم أي رصيد.'
+                    ? 'القصص المجانية الترحيبية (5 قصص) وباقات القصص لا تنتهي صلاحيتها. في حال فشل التوليد لا يتم خصم أي قصة.'
                     : 'Starter free stories (5 stories) and purchased story packs do not expire. Failed generations never deduct from your balance.'}
                 </p>
                 {user?.role !== 'Admin' && (user?.freeStoriesLeft ?? 0) <= 0 ? (
                   <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs font-bold flex items-center justify-between gap-2">
-                    <span>{lang === 'ar' ? 'رصيدك الحالي 0 قصص. يرجى شراء باقة للمتابعة.' : 'Your balance is 0 stories. Please purchase a story pack to continue.'}</span>
+                    <span>{lang === 'ar' ? 'عدد القصص المتاح لديك 0. يرجى شراء باقة للمتابعة.' : 'You have 0 stories remaining. Please purchase a story pack to continue.'}</span>
                     <button
                       type="button"
                       onClick={() => setCurrentView('pricing')}
@@ -1460,8 +1512,8 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
                     />
                     <span>
                       {lang === 'ar'
-                        ? 'أؤكد استخدام قصة واحدة من رصيدي لبدء توليد الصور والأصوات.'
-                        : 'I confirm using 1 story from my balance to generate AI art & voice.'}
+                        ? 'أؤكد استخدام قصة واحدة من حسابي لبدء توليد الصور والأصوات.'
+                        : 'I confirm using 1 story from my account to generate AI art & voice.'}
                     </span>
                   </label>
                 )}

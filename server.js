@@ -2201,6 +2201,8 @@ app.get('/api/my-stories', authenticateUser, (req, res) => {
 
 // GET /api/stories/:id
 app.get('/api/stories/:id', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  res.setHeader('Vary', 'Authorization');
   const db = readDB();
   const story = db.stories.find((s) => s.id === req.params.id || s.folderName === req.params.id);
   if (!story) {
@@ -2284,13 +2286,16 @@ app.post('/api/stories/plan', async (req, res) => {
   }
 
   try {
-    const plan = await generateStoryPlanWithGemini({
-      title,
-      category,
-      sourceText,
-      lang,
-      comments
-    });
+    const plan = await Promise.race([
+      generateStoryPlanWithGemini({
+        title,
+        category,
+        sourceText,
+        lang,
+        comments
+      }),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('Story planning timed out after 90s')), 90000))
+    ]);
 
     const uploadsDir = path.join(__dirname, 'uploads');
     if (!fs.existsSync(uploadsDir)) {
@@ -2298,17 +2303,20 @@ app.post('/api/stories/plan', async (req, res) => {
     }
 
     if (plan && plan.characters && plan.characters.length > 0) {
-      // Use Promise.all to generate avatars in parallel
-      await Promise.all(
-        plan.characters.map(async (char) => {
-          try {
-            const avatarFileName = await generateCharacterAvatar(char, 'Anime / Manga', uploadsDir);
-            char.avatarUrl = `/uploads/${avatarFileName}`;
-          } catch (e) {
-            console.warn(`[Avatar Generation Error] failed for ${char.name}: ${e.message}`);
-          }
-        })
-      );
+      // Bound character avatar generation so slow image API calls never stall Step 4 planning
+      await Promise.race([
+        Promise.all(
+          plan.characters.map(async (char) => {
+            try {
+              const avatarFileName = await generateCharacterAvatar(char, 'Anime / Manga', uploadsDir);
+              char.avatarUrl = `/uploads/${avatarFileName}`;
+            } catch (e) {
+              console.warn(`[Avatar Generation Error] failed for ${char.name}: ${e.message}`);
+            }
+          })
+        ),
+        new Promise((resolve) => setTimeout(resolve, 25000))
+      ]);
     }
 
     res.json({
@@ -2316,8 +2324,16 @@ app.post('/api/stories/plan', async (req, res) => {
       plan
     });
   } catch (err) {
-    console.error('[API /api/stories/plan Error]:', err);
-    res.status(500).json({ success: false, message: 'Failed to generate story plan' });
+    const errorId = `ERR-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+    console.error(`[API /api/stories/plan][${errorId}] Error:`, err);
+    const isTimeout = /timed out/i.test(err?.message || '');
+    res.status(isTimeout ? 504 : 500).json({
+      success: false,
+      errorId,
+      message: isTimeout
+        ? 'Story planning timed out. Please retry — no story balance was deducted.'
+        : 'Failed to generate story plan. Please retry.'
+    });
   }
 });
 
@@ -3031,8 +3047,8 @@ function prepareQuizSession(questionPool) {
   });
 }
 
-// GET /api/stories/:id/quiz - Get 10 randomized multiple choice questions
-app.get('/api/stories/:id/quiz', guestQuizRateLimiter, async (req, res) => {
+// GET /api/stories/:id/quiz - Get 10 randomized multiple choice questions (Sign-in required)
+app.get('/api/stories/:id/quiz', authenticateUser, guestQuizRateLimiter, async (req, res) => {
   const db = readDB();
   const story = db.stories.find((s) => s.id === req.params.id);
   if (!story) {
@@ -3089,8 +3105,8 @@ app.get('/api/stories/:id/quiz', guestQuizRateLimiter, async (req, res) => {
   }
 });
 
-// POST /api/stories/:id/quiz/submit - Record quiz score and user stats
-app.post('/api/stories/:id/quiz/submit', (req, res) => {
+// POST /api/stories/:id/quiz/submit - Record quiz score and user stats (Sign-in required)
+app.post('/api/stories/:id/quiz/submit', authenticateUser, (req, res) => {
   const { userId, score, totalQuestions, answers } = req.body;
   const db = readDB();
   const story = db.stories.find((s) => s.id === req.params.id);

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
+import { formatRoleLabel } from '../config/legalConfig';
 import { BookOpen, Moon, Sun, Globe, Sparkles, User, LogIn, LogOut, ShieldCheck, Settings, CreditCard, ChevronDown, SlidersHorizontal, BookCheck, HelpCircle } from 'lucide-react';
 
 export default function Header({ currentView, setCurrentView }) {
@@ -136,7 +137,7 @@ export default function Header({ currentView, setCurrentView }) {
                   <div className="p-2.5 border-b border-slate-100 dark:border-slate-800 mb-1">
                     <div className="text-slate-900 dark:text-white font-black truncate">{user.email}</div>
                     <span className="inline-block px-2 py-0.5 mt-1 rounded-md text-[10px] font-black bg-indigo-500/10 text-indigo-600">
-                      {user.role}
+                      {formatRoleLabel(user.role, lang)}
                     </span>
                   </div>
 

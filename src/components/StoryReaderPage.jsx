@@ -37,7 +37,18 @@ export default function StoryReaderPage({ storyId, setCurrentView, setViewingUse
   const maxReachedSlideRef = useRef(0);
   const createdBranchFilesRef = useRef([]);
 
-  // Protected AI Feature Handlers (Require Login)
+  // Protected Interactive Tool Handlers (All Require Sign-In)
+  const requireLoginForTool = (msgAr, msgEn) => {
+    if (!user) {
+      if (openAuthModal) openAuthModal('login');
+      setToastMessage(lang === 'ar' ? msgAr : msgEn);
+      setShowToastNotice(true);
+      setTimeout(() => setShowToastNotice(false), 4500);
+      return false;
+    }
+    return true;
+  };
+
   const handleOpenBranchModal = () => {
     if (hasBranched || currentSlide?.isBranchChoice) {
       setToastMessage(lang === 'ar' ? 'تم اختيار مسار هذه المغامرة بالفعل' : 'An adventure path has already been chosen for this story');
@@ -45,25 +56,28 @@ export default function StoryReaderPage({ storyId, setCurrentView, setViewingUse
       setTimeout(() => setShowToastNotice(false), 3500);
       return;
     }
-    if (!user) {
-      if (openAuthModal) openAuthModal('login');
-      setToastMessage(lang === 'ar' ? 'يرجى تسجيل الدخول لتجربة مسارات القصة التفاعلية بالذكاء الاصطناعي' : 'Please sign in to experience AI interactive story branching');
-      setShowToastNotice(true);
-      setTimeout(() => setShowToastNotice(false), 4500);
-      return;
-    }
+    if (!requireLoginForTool('يرجى تسجيل الدخول لتجربة مسارات القصة التفاعلية بالذكاء الاصطناعي', 'Please sign in to experience AI interactive story branching')) return;
     setIsBranchModalOpen(true);
   };
 
   const handleOpenReadingCoach = () => {
-    if (!user) {
-      if (openAuthModal) openAuthModal('login');
-      setToastMessage(lang === 'ar' ? 'يرجى تسجيل الدخول للتدرب مع مرشد القراءة الصوتي الذكي' : 'Please sign in to practice with the AI Reading Coach');
-      setShowToastNotice(true);
-      setTimeout(() => setShowToastNotice(false), 4500);
-      return;
-    }
+    if (!requireLoginForTool('يرجى تسجيل الدخول للتدرب مع مرشد القراءة الصوتي الذكي', 'Please sign in to practice with the AI Reading Coach')) return;
     setIsReadingCoachOpen(true);
+  };
+
+  const handleOpenQuizModal = () => {
+    if (!requireLoginForTool('يرجى تسجيل الدخول لتجربة الاختبار التفاعلي بالذكاء الاصطناعي', 'Please sign in to take the AI interactive story quiz')) return;
+    setIsQuizModalOpen(true);
+  };
+
+  const handleOpenColoringModal = () => {
+    if (!requireLoginForTool('يرجى تسجيل الدخول لاستخدام مرسم التلوين وتنزيل الكتيّب', 'Please sign in to use Coloring Studio and PDF download')) return;
+    setIsColoringModalOpen(true);
+  };
+
+  const handleOpenShareModal = () => {
+    if (!requireLoginForTool('يرجى تسجيل الدخول لمشاركة القصة أو تصدير فيديو وPDF', 'Please sign in to share or export Motion Video & PDF')) return;
+    setIsShareModalOpen(true);
   };
 
   // Stop ambient soundscape audio and clean up ephemeral branch assets when reader unmounts or refreshes
@@ -98,6 +112,7 @@ export default function StoryReaderPage({ storyId, setCurrentView, setViewingUse
   // Fetch story data by storyId (waits for auth restoration, sends token for owner drafts, enforces timeout)
   useEffect(() => {
     if (!storyId || authLoading) return;
+    setStory(null);
     setLoading(true);
     setLoadError(null);
 
@@ -126,7 +141,11 @@ export default function StoryReaderPage({ storyId, setCurrentView, setViewingUse
         }
         const data = await res.json();
         if (!cancelled) {
-          if (data.success && data.story) {
+          const matchesId =
+            data.success &&
+            data.story &&
+            (String(data.story.id) === String(storyId) || String(data.story.folderName) === String(storyId));
+          if (matchesId) {
             setStory(data.story);
             setHasBranched(Boolean(data.story?.hasBranched || data.story?.slides?.some(s => s.isBranchChoice)));
             const userProg = user ? data.story.userProgress?.[user.id] : null;
@@ -378,7 +397,7 @@ export default function StoryReaderPage({ storyId, setCurrentView, setViewingUse
           {/* 1. Coloring Studio & Activity Center */}
           <div className="relative group">
             <button
-              onClick={() => setIsColoringModalOpen(true)}
+              onClick={handleOpenColoringModal}
               className="w-9 h-9 rounded-xl bg-gradient-to-tr from-amber-500 to-rose-500 hover:from-amber-600 hover:to-rose-600 text-white flex items-center justify-center shadow-sm hover:scale-110 active:scale-95 transition-all"
               aria-label={t('toolColoringTitle')}
               title={t('toolColoringTitle')}
@@ -428,7 +447,7 @@ export default function StoryReaderPage({ storyId, setCurrentView, setViewingUse
           {/* 4. Story Quiz */}
           <div className="relative group">
             <button
-              onClick={() => setIsQuizModalOpen(true)}
+              onClick={handleOpenQuizModal}
               className="w-9 h-9 rounded-xl bg-gradient-to-tr from-purple-500 to-indigo-600 hover:from-purple-600 hover:to-indigo-700 text-white flex items-center justify-center shadow-sm hover:scale-110 active:scale-95 transition-all relative"
               aria-label={t('toolQuizTitle')}
               title={t('toolQuizTitle')}
@@ -446,7 +465,7 @@ export default function StoryReaderPage({ storyId, setCurrentView, setViewingUse
           {/* 5. Motion Video */}
           <div className="relative group">
             <button
-              onClick={() => setIsShareModalOpen(true)}
+              onClick={handleOpenShareModal}
               className="w-9 h-9 rounded-xl bg-gradient-to-tr from-rose-500 to-indigo-600 hover:from-rose-600 hover:to-indigo-700 text-white flex items-center justify-center shadow-sm hover:scale-110 active:scale-95 transition-all"
               aria-label={t('toolVideoTitle')}
               title={t('toolVideoTitle')}
@@ -461,7 +480,7 @@ export default function StoryReaderPage({ storyId, setCurrentView, setViewingUse
           {/* 6. Share & Landscape PDF */}
           <div className="relative group">
             <button
-              onClick={() => setIsShareModalOpen(true)}
+              onClick={handleOpenShareModal}
               className="w-9 h-9 rounded-xl bg-gradient-to-tr from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white flex items-center justify-center shadow-sm hover:scale-110 active:scale-95 transition-all"
               aria-label={t('toolShareTitle')}
               title={t('toolShareTitle')}
@@ -478,7 +497,7 @@ export default function StoryReaderPage({ storyId, setCurrentView, setViewingUse
         <div className="flex md:hidden items-center gap-1.5 shrink-0 relative">
           {/* Quick Share Icon Button */}
           <button
-            onClick={() => setIsShareModalOpen(true)}
+            onClick={handleOpenShareModal}
             className="p-2 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/20 active:scale-95 transition-all"
             title={lang === 'ar' ? 'مشاركة وطباعة PDF' : 'Share & PDF'}
           >
@@ -522,7 +541,7 @@ export default function StoryReaderPage({ storyId, setCurrentView, setViewingUse
 
                 {/* 1. Coloring Studio */}
                 <button
-                  onClick={() => { setIsToolsDropdownOpen(false); setIsColoringModalOpen(true); }}
+                  onClick={() => { setIsToolsDropdownOpen(false); handleOpenColoringModal(); }}
                   className={`w-full p-2.5 rounded-2xl hover:bg-amber-500/10 text-slate-700 dark:text-slate-200 flex items-center gap-3 transition-colors ${dir === 'rtl' ? 'text-right' : 'text-left'}`}
                 >
                   <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-amber-500 to-rose-500 text-white flex items-center justify-center shrink-0 shadow-sm">
@@ -585,7 +604,7 @@ export default function StoryReaderPage({ storyId, setCurrentView, setViewingUse
 
                 {/* 4. Motion Video */}
                 <button
-                  onClick={() => { setIsToolsDropdownOpen(false); setIsShareModalOpen(true); }}
+                  onClick={() => { setIsToolsDropdownOpen(false); handleOpenShareModal(); }}
                   className={`w-full p-2.5 rounded-2xl hover:bg-indigo-500/10 text-slate-700 dark:text-slate-200 flex items-center gap-3 transition-colors ${dir === 'rtl' ? 'text-right' : 'text-left'}`}
                 >
                   <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-rose-500 to-indigo-600 text-white flex items-center justify-center shrink-0 shadow-sm">
@@ -603,7 +622,7 @@ export default function StoryReaderPage({ storyId, setCurrentView, setViewingUse
 
                 {/* 5. Story Quiz */}
                 <button
-                  onClick={() => { setIsToolsDropdownOpen(false); setIsQuizModalOpen(true); }}
+                  onClick={() => { setIsToolsDropdownOpen(false); handleOpenQuizModal(); }}
                   className={`w-full p-2.5 rounded-2xl hover:bg-purple-500/10 text-slate-700 dark:text-slate-200 flex items-center gap-3 transition-colors ${dir === 'rtl' ? 'text-right' : 'text-left'}`}
                 >
                   <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-purple-500 to-indigo-600 text-white flex items-center justify-center shrink-0 shadow-sm">
@@ -621,7 +640,7 @@ export default function StoryReaderPage({ storyId, setCurrentView, setViewingUse
 
                 {/* 6. Share & Landscape PDF */}
                 <button
-                  onClick={() => { setIsToolsDropdownOpen(false); setIsShareModalOpen(true); }}
+                  onClick={() => { setIsToolsDropdownOpen(false); handleOpenShareModal(); }}
                   className={`w-full p-2.5 rounded-2xl hover:bg-amber-500/10 text-slate-700 dark:text-slate-200 flex items-center gap-3 transition-colors ${dir === 'rtl' ? 'text-right' : 'text-left'}`}
                 >
                   <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-amber-500 to-amber-600 text-white flex items-center justify-center shrink-0 shadow-sm">
@@ -647,7 +666,7 @@ export default function StoryReaderPage({ storyId, setCurrentView, setViewingUse
         <div className="flex items-center justify-center gap-2 p-1.5 rounded-2xl bg-slate-100/90 dark:bg-slate-800/90 backdrop-blur-md border border-slate-200/80 dark:border-slate-700/80 shadow-xs">
           {/* 1. Coloring */}
           <button
-            onClick={() => setIsColoringModalOpen(true)}
+            onClick={handleOpenColoringModal}
             className="w-9 h-9 rounded-xl bg-gradient-to-tr from-amber-500 to-rose-500 text-white flex items-center justify-center shadow-xs active:scale-90 transition-transform"
             aria-label={t('toolColoringTitle')}
             title={t('toolColoringTitle')}
@@ -682,7 +701,7 @@ export default function StoryReaderPage({ storyId, setCurrentView, setViewingUse
 
           {/* 4. Quiz */}
           <button
-            onClick={() => setIsQuizModalOpen(true)}
+            onClick={handleOpenQuizModal}
             className="w-9 h-9 rounded-xl bg-gradient-to-tr from-purple-500 to-indigo-600 text-white flex items-center justify-center shadow-xs active:scale-90 transition-transform relative"
             aria-label={t('toolQuizTitle')}
             title={t('toolQuizTitle')}
@@ -695,7 +714,7 @@ export default function StoryReaderPage({ storyId, setCurrentView, setViewingUse
 
           {/* 5. Video */}
           <button
-            onClick={() => setIsShareModalOpen(true)}
+            onClick={handleOpenShareModal}
             className="w-9 h-9 rounded-xl bg-gradient-to-tr from-rose-500 to-indigo-600 text-white flex items-center justify-center shadow-xs active:scale-90 transition-transform"
             aria-label={t('toolVideoTitle')}
             title={t('toolVideoTitle')}
@@ -705,7 +724,7 @@ export default function StoryReaderPage({ storyId, setCurrentView, setViewingUse
 
           {/* 6. Share & PDF */}
           <button
-            onClick={() => setIsShareModalOpen(true)}
+            onClick={handleOpenShareModal}
             className="w-9 h-9 rounded-xl bg-gradient-to-tr from-amber-500 to-amber-600 text-white flex items-center justify-center shadow-xs active:scale-90 transition-transform"
             aria-label={t('toolShareTitle')}
             title={t('toolShareTitle')}
@@ -736,7 +755,7 @@ export default function StoryReaderPage({ storyId, setCurrentView, setViewingUse
 
           {/* Quick Floating Color Slide Button */}
           <button
-            onClick={() => setIsColoringModalOpen(true)}
+            onClick={handleOpenColoringModal}
             className={`absolute top-3 ${dir === 'rtl' ? 'left-3' : 'right-3'} px-2.5 py-1.5 rounded-full bg-slate-900/75 hover:bg-slate-900 text-white text-[11px] sm:text-xs font-black backdrop-blur-md flex items-center gap-1.5 shadow-lg transition-transform hover:scale-105 z-10 active:scale-95`}
             title={lang === 'ar' ? 'لوّن هذا المشهد في المرسم' : 'Color this scene'}
           >
@@ -868,7 +887,7 @@ export default function StoryReaderPage({ storyId, setCurrentView, setViewingUse
             {/* Start Button & Past Score */}
             <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
               <button
-                onClick={() => setIsQuizModalOpen(true)}
+                onClick={handleOpenQuizModal}
                 className="w-full sm:w-auto px-8 py-3.5 rounded-2xl bg-gradient-to-r from-amber-500 via-rose-500 to-indigo-600 hover:from-amber-600 hover:to-indigo-700 text-white font-black text-sm sm:text-base shadow-lg shadow-amber-500/25 flex items-center justify-center gap-2.5 transition-all hover:scale-105 active:scale-95"
               >
                 <HelpCircle className="w-5 h-5 text-amber-200" />

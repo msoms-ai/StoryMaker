@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sqliteDB } from '../sqliteDatabase.js';
-import { normalizeSearchText, resolveStoryAgeGroup } from '../src/utils/storyFilterUtils.js';
+import { normalizeSearchText, resolveStoryAgeGroup, storyMatchesSearch } from '../src/utils/storyFilterUtils.js';
 import { getPublishedPublicStats, canUserAccessStory } from '../publicStats.js';
 import { createRateLimiter } from '../securityGuards.js';
+import { LEGAL_ENTITY, formatRoleLabel } from '../src/config/legalConfig.js';
 
 test('Golden Story Lifecycle, Draft Recovery & Library Filters', async (t) => {
   await t.test('persists draft on generation start, records failure, and recovers on retry without double charge', () => {
@@ -179,25 +180,53 @@ test('Golden Story Lifecycle, Draft Recovery & Library Filters', async (t) => {
     assert.strictEqual(user.freeStoriesLeft, 4);
   });
 
-  await t.test('English library search matches Fisherman, Space, and Layla across string/object titles', () => {
+  await t.test('Task 4: bilingual search matches Fisherman, Space, Layla, Goat, and الصياد', () => {
     const stories = [
-      { id: '1', name: { ar: 'الصياد', en: 'The Honest Fisherman' }, title: 'الصياد' },
-      { id: '2', name: 'Journey to Space', authorName: 'Qisas Team' },
-      { id: '3', name: { ar: 'ليلى والذئب' }, title: 'Layla and the Wolf' }
+      { id: '1', name: { ar: 'اَلصَّيَّادُ وَالسَّمَكَةُ الذَّهَبِيَّةُ', en: 'اَلصَّيَّادُ وَالسَّمَكَةُ الذَّهَبِيَّةُ' }, category: 'fables' },
+      { id: '2', name: { ar: 'رحلة إلى الفضاء', en: 'رحلة إلى الفضاء' }, category: 'sci-fi' },
+      { id: '3', name: { ar: 'ليلى والذئب', en: 'ليلى والذئب' }, category: 'adventure' },
+      { id: '4', name: { ar: 'العنزة الذكية', en: 'The Smart Goat' }, category: 'animals' }
     ];
-    const matches = (q) => stories.filter((s) => {
-      const nq = normalizeSearchText(q);
-      const hay = [
-        typeof s.name === 'string' ? s.name : '',
-        s.name?.ar || '',
-        s.name?.en || '',
-        s.title || ''
-      ].map(normalizeSearchText).join(' ');
-      return hay.includes(nq);
-    });
-    assert.strictEqual(matches('Fisherman').length, 1);
-    assert.strictEqual(matches('Space').length, 1);
-    assert.strictEqual(matches('Layla').length, 1);
+    assert.strictEqual(stories.filter((s) => storyMatchesSearch(s, 'Fisherman')).length, 1);
+    assert.strictEqual(stories.filter((s) => storyMatchesSearch(s, 'Space')).length, 1);
+    assert.strictEqual(stories.filter((s) => storyMatchesSearch(s, 'Layla')).length, 1);
+    assert.strictEqual(stories.filter((s) => storyMatchesSearch(s, 'Goat')).length, 1);
+    assert.strictEqual(stories.filter((s) => storyMatchesSearch(s, 'الصياد')).length, 1);
+  });
+
+  await t.test('Task 5 & 6: shared legal entity config & localized role labels', () => {
+    assert.strictEqual(LEGAL_ENTITY.licenseNumber, '20462');
+    assert.ok(LEGAL_ENTITY.address.en.includes('SRTIP'));
+    assert.ok(LEGAL_ENTITY.address.ar.includes('SRTIP'));
+    assert.strictEqual(formatRoleLabel('Story Reader', 'ar'), 'مؤلف القصص');
+    assert.strictEqual(formatRoleLabel('Story Creator', 'en'), 'Story Creator');
+  });
+
+  await t.test('Task 1 (Dec 23): all interactive AI/export endpoints require authenticateUser', async () => {
+    const fs = await import('fs');
+    const path = await import('path');
+    const { authenticateUser, generateToken } = await import('../authMiddleware.js');
+    const serverSrc = fs.readFileSync(path.join(process.cwd(), 'server.js'), 'utf8');
+
+    for (const route of [
+      "app.get('/api/stories/:id/quiz', authenticateUser",
+      "app.post('/api/stories/:id/quiz/submit', authenticateUser",
+      "app.post('/api/stories/:id/generate-video', authenticateUser",
+      "app.post('/api/reading-coach/evaluate', authenticateUser",
+      "app.post('/api/stories/:id/branches/generate-choices', authenticateUser"
+    ]) {
+      assert.ok(serverSrc.includes(route), `Route must enforce authenticateUser: ${route}`);
+    }
+
+    // Verify guest (no token) gets 401 and signed-in user (valid JWT) passes
+    let guestStatus = 200;
+    authenticateUser({ headers: {} }, { status(c) { guestStatus = c; return { json() {} }; } }, () => {});
+    assert.strictEqual(guestStatus, 401);
+
+    const token = generateToken({ id: 'u_test', email: 'test@example.com', role: 'Story Creator' });
+    let nextCalled = false;
+    authenticateUser({ headers: { authorization: `Bearer ${token}` } }, { status() { return { json() {} }; } }, () => { nextCalled = true; });
+    assert.strictEqual(nextCalled, true);
   });
 
   await t.test('Burst test: guest rate limiter blocks with 429 after max requests', () => {

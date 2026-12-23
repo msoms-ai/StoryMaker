@@ -19,6 +19,7 @@ import { AboutPage, RulesPage, FeedbackPage, ContactPage, UpdatesPage, PrivacyPa
 import HelpPage from './components/HelpPage';
 import ErrorBoundary from './components/ErrorBoundary';
 import { Wrench, ShieldCheck, Lock } from 'lucide-react';
+import { LEGAL_ENTITY } from './config/legalConfig';
 
 export const UserViewContext = React.createContext();
 
@@ -352,7 +353,7 @@ function MainRouter() {
           </div>
           <div className="text-center sm:text-end flex flex-wrap items-center justify-center gap-3">
             <a href="https://msoms.ai" target="_blank" rel="noopener noreferrer" className="hover:text-amber-500 font-bold transition-colors">
-              © 2026 MSOMS Ai (FZE) · SRTIP License #20462
+              © 2026 {LEGAL_ENTITY.name[lang]} · SRTIP #{LEGAL_ENTITY.licenseNumber}
             </a>
             {buildInfo?.commit && (
               <span dir="ltr" className="font-mono text-[11px] text-slate-400">

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { formatRoleLabel } from '../config/legalConfig';
 import { useLanguage } from '../context/LanguageContext';
 import { User, Mail, Phone, Instagram, Linkedin, Facebook, Camera, Shield, GraduationCap, CheckCircle2, AlertCircle, RefreshCw, Sparkles, ArrowRight, ArrowLeft, UploadCloud } from 'lucide-react';
 
@@ -336,7 +337,7 @@ export default function UserProfilePage({ setCurrentView }) {
                   {(`${user.firstName || ''} ${user.lastName || ''}`.trim()) || user.email}
                 </h2>
                 <span className="px-3 py-1 rounded-full text-xs font-black bg-indigo-600 text-white shadow-sm">
-                  {user.role}
+                  {formatRoleLabel(user.role, lang)}
                 </span>
               </div>
               <p className="text-sm font-medium text-slate-500">{user.email}</p>

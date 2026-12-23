@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useLanguage } from '../context/LanguageContext';
 import HumanCheck from './HumanCheck';
+import { LEGAL_ENTITY } from '../config/legalConfig';
 import { Info, ShieldCheck, HeartHandshake, PhoneCall, ArrowRight, ArrowLeft, Send, CheckCircle2, BookOpen, Users, Sparkles, AlertTriangle } from 'lucide-react';
 
 export function AboutPage({ setCurrentView }) {
@@ -47,19 +48,19 @@ export function AboutPage({ setCurrentView }) {
           {lang === 'ar' ? (
             <>
               <p className="text-lg font-bold text-slate-900 dark:text-slate-100">
-                منصة "قصص" (Qisas) هي إحدى منصات شركة MSOMS Ai (FZE) المرخصة في مجمع الشارقة للبحوث والتكنولوجيا والابتكار (رخصة المنطقة الحرة رقم 20462)، وتهدف إلى تطوير أدب وقصص الأطفال بالذكاء الاصطناعي.
+                منصة "قصص" (Qisas) هي إحدى منصات شركة {LEGAL_ENTITY.name.ar} المرخصة في مجمع الشارقة للبحوث والتكنولوجيا والابتكار (رخصة المنطقة الحرة رقم {LEGAL_ENTITY.licenseNumber})، وتهدف إلى تطوير أدب وقصص الأطفال بالذكاء الاصطناعي.
               </p>
               <p>
-                تجمع المنصة بين السرد القصصي المشوق، والرسومات التوضيحية، والسرد الصوتي الطبيعي الذكي لتوفير تجربة قراءة تفاعلية ممتعة وشاملة. العنوان: مكتب AI SPARK، الطابق الأول، مبنى C-C01-266، مجمع الشارقة للبحوث والتكنولوجيا والابتكار (SRTIP)، الشارقة، الإمارات العربية المتحدة.
+                تجمع المنصة بين السرد القصصي المشوق، والرسومات التوضيحية، والسرد الصوتي الطبيعي الذكي لتوفير تجربة قراءة تفاعلية ممتعة وشاملة. العنوان المسجل: {LEGAL_ENTITY.address.ar}.
               </p>
             </>
           ) : (
             <>
               <p className="text-lg font-bold text-slate-900 dark:text-slate-100">
-                "Qisas" is an interactive AI storytelling platform developed and operated by MSOMS Ai (FZE), an officially licensed UAE enterprise in Sharjah Research Technology & Innovation Park (SRTIP Free Zone License No. 20462).
+                "Qisas" is an interactive AI storytelling platform developed and operated by {LEGAL_ENTITY.name.en}, an officially licensed UAE enterprise in Sharjah Research Technology & Innovation Park (SRTIP Free Zone License No. {LEGAL_ENTITY.licenseNumber}).
               </p>
               <p>
-                The platform fuses engaging storytelling, character-consistent illustrations, and expressive speech synthesis into a safe educational experience. Registered Office: AI SPARK Office, Level 1, Block C-C01-266, SRTIP, Sharjah, United Arab Emirates.
+                The platform fuses engaging storytelling, character-consistent illustrations, and expressive speech synthesis into a safe educational experience. Registered Office: {LEGAL_ENTITY.address.en}.
               </p>
             </>
           )}
@@ -340,9 +341,9 @@ export function ContactPage({ setCurrentView }) {
             </h2>
             <p className="text-sm text-slate-500">
               {lang === 'ar' ? (
-                <>للإعلانات والاستفسارات التجارية: <span dir="ltr" className="font-mono text-amber-500">contact_us@msoms.ai</span> — MSOMS Ai (FZE)، رخصة SRTIP رقم 20462، الشارقة، الإمارات العربية المتحدة.</>
+                <>للإعلانات والاستفسارات التجارية: <span dir="ltr" className="inline-block font-mono text-amber-500">{LEGAL_ENTITY.emails.contact}</span> — {LEGAL_ENTITY.name.ar}، رخصة SRTIP رقم {LEGAL_ENTITY.licenseNumber}، {LEGAL_ENTITY.address.ar}.</>
               ) : (
-                <>For sponsorships & commercial inquiries: <span dir="ltr" className="font-mono text-amber-500">contact_us@msoms.ai</span> — MSOMS Ai (FZE), SRTIP License No. 20462, AI SPARK Office, Level 1, Block C-C01-266, SRTIP, Sharjah, UAE.</>
+                <>For sponsorships & commercial inquiries: <span dir="ltr" className="inline-block font-mono text-amber-500">{LEGAL_ENTITY.emails.contact}</span> — {LEGAL_ENTITY.name.en}, SRTIP License No. {LEGAL_ENTITY.licenseNumber}, {LEGAL_ENTITY.address.en}.</>
               )}
             </p>
           </div>
@@ -543,7 +544,7 @@ export function PrivacyPage({ setCurrentView }) {
               </p>
               <h3 className="text-lg font-black text-slate-900 dark:text-white">5. الجهة القانونية المشغلة</h3>
               <p>
-                تُشغَّل منصة قصص بواسطة شركة <strong>MSOMS Ai (FZE)</strong>، المرخصة في المنطقة الحرة لمجمع الشارقة للبحوث والتكنولوجيا والابتكار (SRTIP) برقم رخصة <strong>20462</strong> (المرسوم الأميري رقم 38 لسنة 2016)، مكتب AI SPARK، الطابق الأول، مبنى C-C01-266، الشارقة، الإمارات العربية المتحدة.
+                تُشغَّل منصة قصص بواسطة شركة <strong>{LEGAL_ENTITY.name.ar}</strong>، المرخصة في المنطقة الحرة لمجمع الشارقة للبحوث والتكنولوجيا والابتكار (SRTIP) برقم رخصة <strong>{LEGAL_ENTITY.licenseNumber}</strong> ({LEGAL_ENTITY.decree.ar})، {LEGAL_ENTITY.address.ar}.
               </p>
             </>
           ) : (
@@ -566,7 +567,7 @@ export function PrivacyPage({ setCurrentView }) {
               </p>
               <h3 className="text-lg font-black text-slate-900 dark:text-white">5. Legal Entity & Operator</h3>
               <p>
-                Qisas is operated by <strong>MSOMS Ai (FZE)</strong>, licensed at Sharjah Research Technology & Innovation Park (SRTIP Free Zone License No. <strong>20462</strong>, Emiri Decree No. 38 of 2016), AI SPARK Office, Level 1, Block C-C01-266, SRTIP, Sharjah, United Arab Emirates.
+                Qisas is operated by <strong>{LEGAL_ENTITY.name.en}</strong>, licensed at Sharjah Research Technology & Innovation Park (SRTIP Free Zone License No. <strong>{LEGAL_ENTITY.licenseNumber}</strong>, {LEGAL_ENTITY.decree.en}), {LEGAL_ENTITY.address.en}.
               </p>
             </>
           )}
@@ -621,7 +622,7 @@ export function TermsPage({ setCurrentView }) {
               </p>
               <h3 className="text-lg font-black text-slate-900 dark:text-white">4. الجهة المشغلة والقانون الواجب التطبيق</h3>
               <p>
-                تخضع هذه الشروط لقوانين دولة الإمارات العربية المتحدة (الشارقة / المنطقة الحرة SRTIP). المشغّل: MSOMS Ai (FZE)، رخصة رقم 20462، مكتب AI SPARK، الطابق الأول، مبنى C-C01-266، SRTIP، الشارقة، الإمارات العربية المتحدة.
+                تخضع هذه الشروط لقوانين {LEGAL_ENTITY.governingLaw.ar}. المشغّل: {LEGAL_ENTITY.name.ar}، رخصة رقم {LEGAL_ENTITY.licenseNumber}، {LEGAL_ENTITY.address.ar}.
               </p>
             </>
           ) : (
@@ -640,7 +641,7 @@ export function TermsPage({ setCurrentView }) {
               </p>
               <h3 className="text-lg font-black text-slate-900 dark:text-white">4. Operator & Governing Law</h3>
               <p>
-                These Terms are governed by the laws of the United Arab Emirates (Sharjah / SRTIP Free Zone). Operated by MSOMS Ai (FZE), SRTIP Free Zone License No. 20462, AI SPARK Office, Level 1, Block C-C01-266, SRTIP, Sharjah, UAE.
+                These Terms are governed by the laws of {LEGAL_ENTITY.governingLaw.en}. Operated by {LEGAL_ENTITY.name.en}, SRTIP Free Zone License No. {LEGAL_ENTITY.licenseNumber}, {LEGAL_ENTITY.address.en}.
               </p>
             </>
           )}
@@ -691,7 +692,7 @@ export function RefundsPage({ setCurrentView }) {
               </p>
               <h3 className="text-lg font-black text-slate-900 dark:text-white">3. كيفية طلب الاسترجاع</h3>
               <p>
-                تواصل معنا على <span dir="ltr" className="inline-block font-mono">support@msoms.ai</span> مع ذكر البريد الإلكتروني المسجل وتاريخ العملية، وسيتم الرد ومعالجة الطلب خلال 3–5 أيام عمل إلى وسيلة الدفع الأصلية عبر Ziina. الجهة المشغلة: MSOMS Ai (FZE)، رخصة SRTIP رقم 20462، الشارقة، الإمارات العربية المتحدة.
+                تواصل معنا على <span dir="ltr" className="inline-block font-mono">{LEGAL_ENTITY.emails.support}</span> مع ذكر البريد الإلكتروني المسجل وتاريخ العملية، وسيتم الرد ومعالجة الطلب خلال 3–5 أيام عمل إلى وسيلة الدفع الأصلية عبر Ziina. الجهة المشغلة: {LEGAL_ENTITY.name.ar}، رخصة SRTIP رقم {LEGAL_ENTITY.licenseNumber}، {LEGAL_ENTITY.address.ar}.
               </p>
             </>
           ) : (
@@ -706,7 +707,7 @@ export function RefundsPage({ setCurrentView }) {
               </p>
               <h3 className="text-lg font-black text-slate-900 dark:text-white">3. How to Request a Refund</h3>
               <p>
-                Email <span dir="ltr" className="inline-block font-mono">support@msoms.ai</span> with your registered email and transaction date. Approved refunds are processed back to your original payment method via Ziina within 3–5 business days. Operated by MSOMS Ai (FZE), SRTIP Free Zone License No. 20462, AI SPARK Office, Level 1, Block C-C01-266, SRTIP, Sharjah, UAE.
+                Email <span dir="ltr" className="inline-block font-mono">{LEGAL_ENTITY.emails.support}</span> with your registered email and transaction date. Approved refunds are processed back to your original payment method via Ziina within 3–5 business days. Operated by {LEGAL_ENTITY.name.en}, SRTIP Free Zone License No. {LEGAL_ENTITY.licenseNumber}, {LEGAL_ENTITY.address.en}.
               </p>
             </>
           )}
