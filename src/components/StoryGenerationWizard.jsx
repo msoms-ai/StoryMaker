@@ -188,6 +188,7 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
   const handleAnalyzeText = async (overrideComments = '') => {
     setIsPlanning(true);
     setPlanError(null);
+    setConfirmSpend(false);
     setStep(4);
     setPlanData(null); // Clear previous plan data
     

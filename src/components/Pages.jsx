@@ -8,8 +8,8 @@ function EmailBadge({ email, className = '' }) {
   return (
     <span
       dir="ltr"
-      style={{ unicodeBidi: 'isolate' }}
-      className={`inline-block font-mono ${className}`}
+      style={{ unicodeBidi: 'isolate', direction: 'ltr' }}
+      className={`inline-block font-sans tracking-normal ${className}`}
     >
       {email}
     </span>

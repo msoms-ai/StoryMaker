@@ -12,6 +12,8 @@ export default function MyStoriesPage({ setCurrentView, setSelectedStoryId }) {
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [shareStory, setShareStory] = useState(null);
   const [busyId, setBusyId] = useState(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+  const [actionNotice, setActionNotice] = useState(null);
 
   const loadMyStories = async () => {
     if (!token) {
@@ -104,12 +106,8 @@ export default function MyStoriesPage({ setCurrentView, setSelectedStoryId }) {
   };
 
   const handleDelete = async (story) => {
-    const confirmMsg = lang === 'ar'
-      ? `هل أنت متأكد من حذف القصة "${story.title || story.name?.ar}" نهائياً؟`
-      : `Are you sure you want to permanently delete "${story.title || story.name?.en}"?`;
-    if (!window.confirm(confirmMsg)) return;
-
     setBusyId(story.id);
+    setActionNotice(null);
     try {
       const res = await fetch(`/api/stories/${encodeURIComponent(story.id)}`, {
         method: 'DELETE',
@@ -118,9 +116,22 @@ export default function MyStoriesPage({ setCurrentView, setSelectedStoryId }) {
       const data = await res.json();
       if (data.success) {
         setStories((prev) => prev.filter((s) => s.id !== story.id));
+        setConfirmDeleteId(null);
+        setActionNotice({
+          type: 'success',
+          text: lang === 'ar' ? 'تم حذف القصة نهائياً.' : 'Story permanently deleted.'
+        });
       } else {
-        alert(data.message || 'Failed to delete story');
+        setActionNotice({
+          type: 'error',
+          text: data.message || (lang === 'ar' ? 'تعذر حذف القصة.' : 'Failed to delete story.')
+        });
       }
+    } catch (e) {
+      setActionNotice({
+        type: 'error',
+        text: e.message || (lang === 'ar' ? 'تعذر الاتصال بالخادم.' : 'Network error deleting story.')
+      });
     } finally {
       setBusyId(null);
     }
@@ -218,10 +229,21 @@ export default function MyStoriesPage({ setCurrentView, setSelectedStoryId }) {
                 : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
             }`}
           >
-            {tab[lang]} ({tab.id === 'ALL' ? stories.length : stories.filter((s) => (s.status || 'draft') === tab.id).length})
+            {tab[lang]} ({loading ? '...' : (tab.id === 'ALL' ? stories.length : stories.filter((s) => (s.status || 'draft') === tab.id).length)})
           </button>
         ))}
       </div>
+
+      {actionNotice && (
+        <div className={`p-3.5 rounded-2xl text-xs font-bold flex items-center justify-between ${
+          actionNotice.type === 'success'
+            ? 'bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+            : 'bg-rose-500/10 border border-rose-500/30 text-rose-700 dark:text-rose-300'
+        }`}>
+          <span>{actionNotice.text}</span>
+          <button type="button" onClick={() => setActionNotice(null)} className="px-2 font-black">✕</button>
+        </div>
+      )}
 
       {loading ? (
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -347,14 +369,35 @@ export default function MyStoriesPage({ setCurrentView, setSelectedStoryId }) {
                       </button>
                     )}
 
-                    <button
-                      disabled={busyId === story.id}
-                      onClick={() => handleDelete(story)}
-                      aria-label={lang === 'ar' ? 'حذف القصة' : 'Delete story'}
-                      className="p-2 rounded-xl bg-rose-500/10 text-rose-600 hover:bg-rose-500/20"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    {confirmDeleteId === story.id ? (
+                      <div className="flex items-center gap-1.5 w-full pt-2">
+                        <button
+                          type="button"
+                          disabled={busyId === story.id}
+                          onClick={() => handleDelete(story)}
+                          className="flex-1 py-2 px-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs"
+                        >
+                          {busyId === story.id ? '...' : (lang === 'ar' ? 'تأكيد الحذف' : 'Confirm Delete')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="py-2 px-3 rounded-xl bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs"
+                        >
+                          {lang === 'ar' ? 'إلغاء' : 'Cancel'}
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={busyId === story.id}
+                        onClick={() => setConfirmDeleteId(story.id)}
+                        aria-label={lang === 'ar' ? 'حذف القصة' : 'Delete story'}
+                        className="p-2 rounded-xl bg-rose-500/10 text-rose-600 hover:bg-rose-500/20"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>

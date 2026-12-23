@@ -303,7 +303,7 @@ export default function AuthModal() {
 
         {/* TAB 1: LOGIN FORM */}
         {authModalTab === 'login' && (
-          <form onSubmit={handleLoginSubmit} className="space-y-4">
+          <form onSubmit={handleLoginSubmit} autoComplete="off" className="space-y-4">
             <div>
               <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1.5">
                 {lang === 'ar' ? 'البريد الإلكتروني' : 'Email Address'}
@@ -312,6 +312,7 @@ export default function AuthModal() {
                 <input
                   type="email"
                   required
+                  autoComplete="off"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="name@domain.com"

@@ -77,6 +77,7 @@ function MainRouter() {
   const initialRoute = React.useMemo(() => parseLocationToRoute(), []);
   const [currentView, setCurrentView] = useState(initialRoute.view);
   const [selectedStoryId, setSelectedStoryId] = useState(initialRoute.storyId || null);
+  const selectedStoryIdRef = React.useRef(initialRoute.storyId || null);
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState(null);
   const [viewingUserId, setViewingUserId] = useState(initialRoute.userId || null);
 
@@ -132,6 +133,7 @@ function MainRouter() {
 
   // Keep URL synced when opening a story or author profile
   const handleSelectStoryId = (storyId) => {
+    selectedStoryIdRef.current = storyId;
     setSelectedStoryId(storyId);
     if (storyId) {
       const targetUrl = `/story/${encodeURIComponent(storyId)}`;
@@ -187,8 +189,9 @@ function MainRouter() {
     window.scrollTo({ top: 0, behavior: 'instant' });
 
     let nextPath = VIEW_TO_PATH[view];
-    if (view === 'reader' && selectedStoryId) {
-      nextPath = `/story/${encodeURIComponent(selectedStoryId)}`;
+    const activeStoryId = selectedStoryIdRef.current || selectedStoryId;
+    if (view === 'reader' && activeStoryId) {
+      nextPath = `/story/${encodeURIComponent(activeStoryId)}`;
     } else if (view === 'publicProfile' && viewingUserId) {
       nextPath = `/author/${encodeURIComponent(viewingUserId)}`;
     }

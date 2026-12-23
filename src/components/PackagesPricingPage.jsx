@@ -488,6 +488,21 @@ export default function PackagesPricingPage({ setCurrentView }) {
                   </div>
                 </div>
 
+                {/* VAT / Fees Breakdown & Legal Links */}
+                <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 text-xs space-y-2">
+                  <div className="flex items-center justify-between font-bold text-slate-700 dark:text-slate-200">
+                    <span>{lang === 'ar' ? 'الإجمالي شامل الضريبة والرسوم:' : 'Total (all fees included):'}</span>
+                    <span className="font-black text-amber-600 dark:text-amber-400">{selectedPkg.price} AED</span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {lang === 'ar' ? (
+                      <>بالمتابعة فإنك توافق على <button type="button" onClick={() => setCurrentView('terms')} className="underline font-bold text-amber-600">الشروط والأحكام</button> و <button type="button" onClick={() => setCurrentView('refunds')} className="underline font-bold text-amber-600">سياسة الاسترجاع</button>.</>
+                    ) : (
+                      <>By proceeding you agree to our <button type="button" onClick={() => setCurrentView('terms')} className="underline font-bold text-amber-600">Terms of Service</button> and <button type="button" onClick={() => setCurrentView('refunds')} className="underline font-bold text-amber-600">Refund Policy</button>.</>
+                    )}
+                  </p>
+                </div>
+
                 {/* Primary Button: Proceed to Ziina Hosted Checkout */}
                 <div className="space-y-3 pt-2">
                   <button
