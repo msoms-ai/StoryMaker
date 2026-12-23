@@ -476,6 +476,20 @@ function initDatabase() {
 
 initDatabase();
 
+// Restore story 98243 original title if inadvertently renamed during verification (Task 5)
+try {
+  const db98243 = readDB();
+  const s98243 = (db98243.stories || []).find((s) => String(s.id) === '98243');
+  if (s98243 && s98243.title === 'اختبار التحقق 21 ديسمبر') {
+    s98243.title = 'نور والنجمة الصغيرة';
+    s98243.name = { ar: 'نور والنجمة الصغيرة', en: 'نور والنجمة الصغيرة' };
+    writeDB(db98243);
+    console.log('[Startup Repair] Restored story 98243 title to نور والنجمة الصغيرة');
+  }
+} catch (e) {
+  console.warn('[Startup Repair] Notice:', e.message);
+}
+
 function sanitizeUser(user) {
   if (!user) return null;
   const { passwordHash, otpCode, otpExpiresAt, pendingEmailOtp, pendingOtpExpiresAt, resetOtp, resetOtpExpiresAt, ...safe } = user;

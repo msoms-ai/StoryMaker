@@ -1566,7 +1566,7 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
               )}
               <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
                 {lang === 'ar'
-                  ? 'لم يتم خصم أي قصة من رصيدك، وتم الاحتفاظ بنص القصة وخطتها للمحاولة مرة أخرى.'
+                  ? 'لم يتم خصم أي قصة من حسابك، وتم الاحتفاظ بنص القصة وخطتها للمحاولة مرة أخرى.'
                   : 'No story was deducted from your balance. Your reviewed text and scene plan have been preserved.'}
               </p>
               <div className="flex flex-wrap items-center justify-center gap-3 pt-2">

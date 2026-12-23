@@ -4,19 +4,41 @@ import HumanCheck from './HumanCheck';
 import { LEGAL_ENTITY } from '../config/legalConfig';
 import { Info, ShieldCheck, HeartHandshake, PhoneCall, ArrowRight, ArrowLeft, Send, CheckCircle2, BookOpen, Users, Sparkles, AlertTriangle } from 'lucide-react';
 
+function EmailBadge({ email, className = '' }) {
+  return (
+    <span
+      dir="ltr"
+      style={{ unicodeBidi: 'isolate' }}
+      className={`inline-block font-mono ${className}`}
+    >
+      {email}
+    </span>
+  );
+}
+
 export function AboutPage({ setCurrentView }) {
   const { lang, t } = useLanguage();
   const [liveStats, setLiveStats] = useState(null);
 
   useEffect(() => {
-    fetch('/api/statistics')
-      .then((res) => res.json())
-      .then((data) => {
-        if (data.success && data.stats) {
+    let active = true;
+    const loadStats = async (attempt = 0) => {
+      try {
+        const res = await fetch('/api/statistics', { cache: 'no-store' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (active && data.success && data.stats) {
           setLiveStats(data.stats);
+          return;
         }
-      })
-      .catch(() => {});
+      } catch {
+        if (active && attempt < 2) {
+          setTimeout(() => loadStats(attempt + 1), 1500);
+        }
+      }
+    };
+    loadStats(0);
+    return () => { active = false; };
   }, []);
 
   return (
@@ -71,21 +93,21 @@ export function AboutPage({ setCurrentView }) {
           <div className="p-4 rounded-2xl bg-slate-100 dark:bg-slate-900 text-center">
             <BookOpen className="w-6 h-6 mx-auto mb-2 text-amber-500" />
             <div className="text-2xl font-black text-slate-900 dark:text-white">
-              {liveStats ? (liveStats.publishedStories ?? liveStats.totalStories ?? 0) : '—'}
+              {liveStats ? (liveStats.publishedStories ?? liveStats.totalStories ?? 0) : <span className="text-xs text-slate-400 animate-pulse">{lang === 'ar' ? 'جاري التحميل...' : 'Loading...'}</span>}
             </div>
             <div className="text-xs text-slate-500 font-bold">{lang === 'ar' ? 'قصة منشورة' : 'Stories Published'}</div>
           </div>
           <div className="p-4 rounded-2xl bg-slate-100 dark:bg-slate-900 text-center">
             <Users className="w-6 h-6 mx-auto mb-2 text-indigo-500" />
             <div className="text-2xl font-black text-slate-900 dark:text-white">
-              {liveStats ? (liveStats.totalUsers ?? 0) : '—'}
+              {liveStats ? (liveStats.totalUsers ?? 0) : <span className="text-xs text-slate-400 animate-pulse">{lang === 'ar' ? 'جاري التحميل...' : 'Loading...'}</span>}
             </div>
             <div className="text-xs text-slate-500 font-bold">{lang === 'ar' ? 'حساب مسجل' : 'Registered Accounts'}</div>
           </div>
           <div className="p-4 rounded-2xl bg-slate-100 dark:bg-slate-900 text-center">
             <Sparkles className="w-6 h-6 mx-auto mb-2 text-rose-500" />
             <div className="text-2xl font-black text-slate-900 dark:text-white">
-              {liveStats ? (liveStats.categoriesCount ?? '—') : '—'}
+              {liveStats ? (liveStats.categoriesCount ?? 0) : <span className="text-xs text-slate-400 animate-pulse">{lang === 'ar' ? 'جاري التحميل...' : 'Loading...'}</span>}
             </div>
             <div className="text-xs text-slate-500 font-bold">{lang === 'ar' ? 'تصنيفات عالمية' : 'Curated Categories'}</div>
           </div>
@@ -226,7 +248,7 @@ export function FeedbackPage({ setCurrentView }) {
             </h2>
             <p className="text-sm text-slate-500">
               {lang === 'ar' ? 'أرسل ملاحظاتك وشراكات المدارس إلى' : 'Send feedback and school partnerships to'}{' '}
-              <span className="font-mono text-indigo-500">feedback@msoms.ai</span>
+              <EmailBadge email={LEGAL_ENTITY.emails.feedback} className="text-indigo-500" />
             </p>
           </div>
         </div>
@@ -239,8 +261,8 @@ export function FeedbackPage({ setCurrentView }) {
             </h3>
             <p className="text-sm text-slate-600 dark:text-slate-300">
               {lang === 'ar'
-                ? 'تم إرسال رسالتكم بنجاح إلى فريق feedback@msoms.ai وسنتواصل معكم قريباً.'
-                : 'Your message has been sent to feedback@msoms.ai. Our team will get back to you shortly.'}
+                ? <>تم إرسال رسالتكم بنجاح إلى فريق <EmailBadge email={LEGAL_ENTITY.emails.support} /> وسنتواصل معكم قريباً.</>
+                : <>Your message has been sent to <EmailBadge email={LEGAL_ENTITY.emails.support} />. Our team will get back to you shortly.</>}
             </p>
           </div>
         ) : (
@@ -306,7 +328,7 @@ export function FeedbackPage({ setCurrentView }) {
               className="w-full py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold transition-all shadow-lg flex items-center justify-center gap-2 disabled:opacity-50"
             >
               <Send className="w-5 h-5" />
-              <span>{lang === 'ar' ? <>إرسال إلى <span dir="ltr" className="font-mono">feedback@msoms.ai</span></> : 'Send to feedback@msoms.ai'}</span>
+              <span>{lang === 'ar' ? <>إرسال إلى <EmailBadge email={LEGAL_ENTITY.emails.feedback} /></> : <>Send to <EmailBadge email={LEGAL_ENTITY.emails.feedback} /></>}</span>
             </button>
           </form>
         )}
@@ -357,8 +379,8 @@ export function ContactPage({ setCurrentView }) {
             </h3>
             <p className="text-sm text-slate-600 dark:text-slate-300">
               {lang === 'ar'
-                ? 'سوف يقدم فريق الإعلانات والدعم في contact_us@msoms.ai الرد في أقرب وقت.'
-                : 'Our sponsorship and technical support team at contact_us@msoms.ai will reach back out soon.'}
+                ? <>سوف يقدم فريق الإعلانات والدعم في <EmailBadge email={LEGAL_ENTITY.emails.support} /> الرد في أقرب وقت.</>
+                : <>Our sponsorship and technical support team at <EmailBadge email={LEGAL_ENTITY.emails.support} /> will reach back out soon.</>}
             </p>
           </div>
         ) : (
@@ -414,7 +436,7 @@ export function ContactPage({ setCurrentView }) {
               className="w-full py-3.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold transition-all shadow-lg flex items-center justify-center gap-2 disabled:opacity-50"
             >
               <Send className="w-5 h-5" />
-              <span>{lang === 'ar' ? <>إرسال إلى <span dir="ltr" className="font-mono">contact_us@msoms.ai</span></> : 'Send to contact_us@msoms.ai'}</span>
+              <span>{lang === 'ar' ? <>إرسال إلى <EmailBadge email={LEGAL_ENTITY.emails.contact} /></> : <>Send to <EmailBadge email={LEGAL_ENTITY.emails.contact} /></>}</span>
             </button>
           </form>
         )}
@@ -528,11 +550,11 @@ export function PrivacyPage({ setCurrentView }) {
             <>
               <h3 className="text-lg font-black text-slate-900 dark:text-white">1. الحسابات للبالغين وموافقة ولي الأمر (دون 13 عاماً)</h3>
               <p>
-                حسابات منصة قصص مخصصة للآباء والأوصياء القانونيين والمعلمين (18 عاماً فأكثر) لإدارة تجربة الأطفال (3–12 سنة). لا نجمع بيانات شخصية من الأطفال دون موافقة واضحة من ولي الأمر، ويمكن سحب هذه الموافقة في أي وقت عبر حذف الحساب أو مراسلتنا على support@msoms.ai.
+                حسابات منصة قصص مخصصة للآباء والأوصياء القانونيين والمعلمين (18 عاماً فأكثر) لإدارة تجربة الأطفال (3–12 سنة). لا نجمع بيانات شخصية من الأطفال دون موافقة واضحة من ولي الأمر، ويمكن سحب هذه الموافقة في أي وقت عبر حذف الحساب أو مراسلتنا على <EmailBadge email={LEGAL_ENTITY.emails.support} />.
               </p>
               <h3 className="text-lg font-black text-slate-900 dark:text-white">2. البيانات التي نجمعها وكيفية استخدامها</h3>
               <p>
-                نجمع بيانات الحساب الأساسية (الاسم، البريد الإلكتروني، الدور، ورصيد القصص)، والقصص التي ينشئها المستخدمون، وسجلات الدفع عبر بوابة Ziina المعتمدة. لا نستخدم بيانات الأطفال أو أولياء الأمور للإعلانات المستهدفة أو البيع لأطراف ثالثة.
+                نجمع بيانات الحساب الأساسية (الاسم، البريد الإلكتروني، الدور، وعدد القصص المتاحة)، والقصص التي ينشئها المستخدمون، وسجلات الدفع عبر بوابة Ziina المعتمدة. لا نستخدم بيانات الأطفال أو أولياء الأمور للإعلانات المستهدفة أو البيع لأطراف ثالثة.
               </p>
               <h3 className="text-lg font-black text-slate-900 dark:text-white">3. معالجة الذكاء الاصطناعي والمدفوعات</h3>
               <p>
@@ -540,7 +562,7 @@ export function PrivacyPage({ setCurrentView }) {
               </p>
               <h3 className="text-lg font-black text-slate-900 dark:text-white">4. حقوقك: التصدير والحذف وملفات الارتباط</h3>
               <p>
-                يمكنك في أي وقت تصدير نسخة من بياناتك أو حذف حسابك نهائياً من صفحة «ملفي الشخصي»، أو التواصل معنا عبر <span dir="ltr" className="inline-block font-mono">support@msoms.ai</span>. لا نستخدم ملفات تعريف ارتباط إعلانية أو تتبع خارجي؛ نستخدم فقط التخزين المحلي الضروري لحفظ الجلسة وتفضيل اللغة.
+                يمكنك في أي وقت تصدير نسخة من بياناتك أو حذف حسابك نهائياً من صفحة «ملفي الشخصي»، أو التواصل معنا عبر <EmailBadge email={LEGAL_ENTITY.emails.support} />. لا نستخدم ملفات تعريف ارتباط إعلانية أو تتبع خارجي؛ نستخدم فقط التخزين المحلي الضروري لحفظ الجلسة وتفضيل اللغة.
               </p>
               <h3 className="text-lg font-black text-slate-900 dark:text-white">5. الجهة القانونية المشغلة</h3>
               <p>
@@ -616,9 +638,9 @@ export function TermsPage({ setCurrentView }) {
               <p>
                 يجب أن تكون جميع النصوص والملفات المرفوعة مناسبة للأطفال (3–12 سنة) وخالية من العنف أو الكراهية أو المحتوى غير اللائق. تحتفظ إدارة قصص بحق إزالة أي محتوى مخالف أو تعليق الحسابات المخالفة. للإبلاغ عن أي محتوى: support@msoms.ai.
               </p>
-              <h3 className="text-lg font-black text-slate-900 dark:text-white">3. باقات القصص والرصيد</h3>
+              <h3 className="text-lg font-black text-slate-900 dark:text-white">3. باقات القصص والقصص المتاحة</h3>
               <p>
-                تُباع الباقات بعدد القصص: باقة الانطلاق (20 قصة / 29 درهم)، باقة المعلم المبدع (50 قصة / 59 درهم)، وباقة المدارس والمؤسسات (100 قصة / 99 درهم) كشراء لمرة واحدة بدون انتهاء صلاحية، عبر بوابة Ziina. يُخصم رصيد قصة واحدة مرة واحدة فقط عند اكتمال التوليد بنجاح (سواء حفظتها كمسودة أو خاصة أو نشرتها)؛ ولا يتم خصم أي قصة عند فشل التوليد.
+                تُباع الباقات بعدد القصص: باقة الانطلاق (20 قصة / 29 درهم)، باقة المعلم المبدع (50 قصة / 59 درهم)، وباقة المدارس والمؤسسات (100 قصة / 99 درهم) كشراء لمرة واحدة بدون انتهاء صلاحية، عبر بوابة Ziina. تُخصم قصة واحدة مرة واحدة فقط عند اكتمال التوليد بنجاح (سواء حفظتها كمسودة أو خاصة أو نشرتها)؛ ولا يتم خصم أي قصة عند فشل التوليد.
               </p>
               <h3 className="text-lg font-black text-slate-900 dark:text-white">4. الجهة المشغلة والقانون الواجب التطبيق</h3>
               <p>
@@ -688,11 +710,11 @@ export function RefundsPage({ setCurrentView }) {
               </p>
               <h3 className="text-lg font-black text-slate-900 dark:text-white">2. إخفاقات التوليد</h3>
               <p>
-                إذا فشل توليد أي قصة بسبب خطأ تقني، لا يتم خصم القصة من رصيدك. وفي حال خصمها بالخطأ، يرجى تزويدنا برقم مرجع الخطأ عبر support@msoms.ai لإعادتها فوراً.
+                إذا فشل توليد أي قصة بسبب خطأ تقني، لا تُخصم القصة من حسابك. وفي حال خصمها بالخطأ، يرجى تزويدنا برقم مرجع الخطأ عبر <EmailBadge email={LEGAL_ENTITY.emails.support} /> لإعادتها فوراً.
               </p>
               <h3 className="text-lg font-black text-slate-900 dark:text-white">3. كيفية طلب الاسترجاع</h3>
               <p>
-                تواصل معنا على <span dir="ltr" className="inline-block font-mono">{LEGAL_ENTITY.emails.support}</span> مع ذكر البريد الإلكتروني المسجل وتاريخ العملية، وسيتم الرد ومعالجة الطلب خلال 3–5 أيام عمل إلى وسيلة الدفع الأصلية عبر Ziina. الجهة المشغلة: {LEGAL_ENTITY.name.ar}، رخصة SRTIP رقم {LEGAL_ENTITY.licenseNumber}، {LEGAL_ENTITY.address.ar}.
+                تواصل معنا على <EmailBadge email={LEGAL_ENTITY.emails.support} /> مع ذكر البريد الإلكتروني المسجل وتاريخ العملية، وسيتم الرد ومعالجة الطلب خلال 3–5 أيام عمل إلى وسيلة الدفع الأصلية عبر Ziina. الجهة المشغلة: {LEGAL_ENTITY.name.ar}، رخصة SRTIP رقم {LEGAL_ENTITY.licenseNumber}، {LEGAL_ENTITY.address.ar}.
               </p>
             </>
           ) : (
@@ -703,11 +725,11 @@ export function RefundsPage({ setCurrentView }) {
               </p>
               <h3 className="text-lg font-black text-slate-900 dark:text-white">2. Failed Generations</h3>
               <p>
-                Failed story generations do not deduct from your story balance. If a technical error ever causes an unintended deduction, contact support@msoms.ai with your error reference ID for immediate restoration.
+                Failed story generations do not deduct from your story balance. If a technical error ever causes an unintended deduction, contact <EmailBadge email={LEGAL_ENTITY.emails.support} /> with your error reference ID for immediate restoration.
               </p>
               <h3 className="text-lg font-black text-slate-900 dark:text-white">3. How to Request a Refund</h3>
               <p>
-                Email <span dir="ltr" className="inline-block font-mono">{LEGAL_ENTITY.emails.support}</span> with your registered email and transaction date. Approved refunds are processed back to your original payment method via Ziina within 3–5 business days. Operated by {LEGAL_ENTITY.name.en}, SRTIP Free Zone License No. {LEGAL_ENTITY.licenseNumber}, {LEGAL_ENTITY.address.en}.
+                Email <EmailBadge email={LEGAL_ENTITY.emails.support} /> with your registered email and transaction date. Approved refunds are processed back to your original payment method via Ziina within 3–5 business days. Operated by {LEGAL_ENTITY.name.en}, SRTIP Free Zone License No. {LEGAL_ENTITY.licenseNumber}, {LEGAL_ENTITY.address.en}.
               </p>
             </>
           )}

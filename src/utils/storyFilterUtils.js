@@ -12,8 +12,8 @@ export function normalizeSearchText(value) {
     .trim();
 }
 
-const BILINGUAL_SEARCH_ALIASES = {
-  fisherman: ['صياد', 'سمكه', 'سمك'],
+const BILINGUAL_TITLE_ALIASES = {
+  fisherman: ['صياد', 'سمكه'],
   space: ['فضاء', 'كوكب', 'قمر', 'نجوم'],
   layla: ['ليلي'],
   goat: ['عنزه', 'ماعز', 'جدي'],
@@ -29,34 +29,72 @@ const BILINGUAL_SEARCH_ALIASES = {
 };
 
 /**
- * Shared bilingual search matcher across title (AR/EN/string), author, category,
- * slides text, and common EN<->AR story keywords.
+ * Score a story against a search query:
+ * - 120: literal match in title (AR/EN/string)
+ * - 90: bilingual alias match in title/tags/category
+ * - 50: literal match in tags/category/author
+ * - 10: literal match in slide text (no alias expansion on body text to avoid noise)
+ * - 0: no match
  */
-export function storyMatchesSearch(story, rawQuery) {
+export function scoreStorySearchMatch(story, rawQuery) {
   const q = normalizeSearchText(rawQuery);
-  if (!q) return true;
+  if (!q) return 1;
 
-  const haystackParts = [
-    typeof story?.name === 'string' ? story.name : '',
-    story?.name?.ar || '',
-    story?.name?.en || '',
-    story?.title || '',
-    story?.authorName || '',
-    story?.category || '',
-    ...(Array.isArray(story?.slides) ? story.slides.map((s) => `${s?.title || ''} ${s?.text || ''}`) : [])
-  ];
-  const haystack = normalizeSearchText(haystackParts.join(' '));
-  if (haystack.includes(q)) return true;
+  const titleText = normalizeSearchText(
+    [
+      typeof story?.name === 'string' ? story.name : '',
+      story?.name?.ar || '',
+      story?.name?.en || '',
+      story?.title || ''
+    ].join(' ')
+  );
 
-  // Check bilingual keyword aliases (e.g. English "Fisherman" matching Arabic "الصياد")
+  if (titleText.includes(q)) return 120;
+
+  const tagsAndCat = normalizeSearchText(
+    [
+      ...(Array.isArray(story?.tags) ? story.tags : []),
+      ...(Array.isArray(story?.keywords) ? story.keywords : []),
+      story?.category || ''
+    ].join(' ')
+  );
+
+  const titleAndTags = `${titleText} ${tagsAndCat}`.trim();
   const tokens = q.split(/\s+/).filter(Boolean);
-  for (const token of tokens) {
-    const aliases = BILINGUAL_SEARCH_ALIASES[token];
-    if (aliases && aliases.some((alias) => haystack.includes(normalizeSearchText(alias)))) {
-      return true;
-    }
+  if (tokens.length > 0) {
+    const allTokensMatchTitleOrTags = tokens.every((token) => {
+      if (titleAndTags.includes(token)) return true;
+      const aliases = BILINGUAL_TITLE_ALIASES[token];
+      return Boolean(aliases && aliases.some((alias) => titleAndTags.includes(normalizeSearchText(alias))));
+    });
+    if (allTokensMatchTitleOrTags) return 90;
   }
-  return false;
+
+  const authorText = normalizeSearchText(story?.authorName || '');
+  if (tagsAndCat.includes(q) || authorText.includes(q)) return 50;
+
+  const bodyText = normalizeSearchText(
+    (Array.isArray(story?.slides) ? story.slides : [])
+      .map((s) => `${s?.title || ''} ${s?.text || ''}`)
+      .join(' ')
+  );
+  if (bodyText.includes(q)) return 10;
+
+  return 0;
+}
+
+export function storyMatchesSearch(story, rawQuery) {
+  return scoreStorySearchMatch(story, rawQuery) > 0;
+}
+
+export function filterAndRankStories(stories, rawQuery) {
+  const q = normalizeSearchText(rawQuery);
+  if (!q) return stories;
+  return (stories || [])
+    .map((story) => ({ story, score: scoreStorySearchMatch(story, q) }))
+    .filter((entry) => entry.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .map((entry) => entry.story);
 }
 
 /**

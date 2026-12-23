@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { BookOpen, Clock, Layers, CheckCircle2, ArrowRight, ArrowLeft, Sparkles, Filter, User, Share2, Search } from 'lucide-react';
 import { getCategoryIconComponent } from '../categoryIcons';
 import ShareStoryModal from './ShareStoryModal';
-import { storyMatchesSearch, resolveStoryAgeGroup } from '../utils/storyFilterUtils';
+import { filterAndRankStories, resolveStoryAgeGroup } from '../utils/storyFilterUtils';
 
 export default function GeneratedStoriesPage({ setCurrentView, selectedCategoryFilter, setSelectedStoryId, setViewingUserId }) {
   const { lang, t } = useLanguage();
@@ -76,16 +76,16 @@ export default function GeneratedStoriesPage({ setCurrentView, selectedCategoryF
     storiesMatchingAgeAndLang.some((s) => s.category === cat.id)
   );
 
-  // 2. Apply selected category + search query
-  const visibleStories = storiesMatchingAgeAndLang.filter((story) => {
+  // 2. Apply selected category + ranked search query
+  const categoryFiltered = storiesMatchingAgeAndLang.filter((story) => {
     if (activeFilter && activeFilter !== 'ALL' && story.category !== activeFilter) {
-      return false;
-    }
-    if (searchQuery.trim() && !storyMatchesSearch(story, searchQuery)) {
       return false;
     }
     return true;
   });
+  const visibleStories = searchQuery.trim()
+    ? filterAndRankStories(categoryFiltered, searchQuery)
+    : categoryFiltered;
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-8">
@@ -172,7 +172,7 @@ export default function GeneratedStoriesPage({ setCurrentView, selectedCategoryF
         <span className={`text-[11px] px-2 py-0.5 rounded-full font-mono ${
           activeFilter === 'ALL' ? 'bg-black/20 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
         }`}>
-          {categoriesLoaded ? totalFilteredCount : '—'}
+          {categoriesLoaded && !loading ? totalFilteredCount : '...'}
         </span>
       </button>
 

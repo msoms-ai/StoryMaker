@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sqliteDB } from '../sqliteDatabase.js';
-import { normalizeSearchText, resolveStoryAgeGroup, storyMatchesSearch } from '../src/utils/storyFilterUtils.js';
+import { normalizeSearchText, resolveStoryAgeGroup, filterAndRankStories } from '../src/utils/storyFilterUtils.js';
 import { getPublishedPublicStats, canUserAccessStory } from '../publicStats.js';
 import { createRateLimiter } from '../securityGuards.js';
 import { LEGAL_ENTITY, formatRoleLabel } from '../src/config/legalConfig.js';
@@ -180,18 +180,25 @@ test('Golden Story Lifecycle, Draft Recovery & Library Filters', async (t) => {
     assert.strictEqual(user.freeStoriesLeft, 4);
   });
 
-  await t.test('Task 4: bilingual search matches Fisherman, Space, Layla, Goat, and الصياد', () => {
+  await t.test('Task 1 (Dec 23): ranked search returns exact/relevant story first with no unrelated alias noise', () => {
     const stories = [
-      { id: '1', name: { ar: 'اَلصَّيَّادُ وَالسَّمَكَةُ الذَّهَبِيَّةُ', en: 'اَلصَّيَّادُ وَالسَّمَكَةُ الذَّهَبِيَّةُ' }, category: 'fables' },
-      { id: '2', name: { ar: 'رحلة إلى الفضاء', en: 'رحلة إلى الفضاء' }, category: 'sci-fi' },
-      { id: '3', name: { ar: 'ليلى والذئب', en: 'ليلى والذئب' }, category: 'adventure' },
-      { id: '4', name: { ar: 'العنزة الذكية', en: 'The Smart Goat' }, category: 'animals' }
+      { id: '1', name: { ar: 'مغامرة الغابة', en: 'Forest Adventure' }, slides: [{ text: 'رأى الصياد سمكة صغيرة في النهر.' }] },
+      { id: '2', name: { ar: 'اَلصَّيَّادُ وَالسَّمَكَةُ الذَّهَبِيَّةُ', en: 'اَلصَّيَّادُ وَالسَّمَكَةُ الذَّهَبِيَّةُ' }, category: 'fables' },
+      { id: '3', name: { ar: 'رحلة إلى الفضاء', en: 'رحلة إلى الفضاء' }, category: 'sci-fi' },
+      { id: '4', name: { ar: 'ليلى والذئب', en: 'ليلى والذئب' }, category: 'adventure' },
+      { id: '5', name: { ar: 'يوم في المزرعة', en: 'Day at the Farm' }, slides: [{ text: 'played with a goat in the yard' }] },
+      { id: '6', name: { ar: 'العنزة الذكية', en: 'The Smart Goat' }, category: 'animals' }
     ];
-    assert.strictEqual(stories.filter((s) => storyMatchesSearch(s, 'Fisherman')).length, 1);
-    assert.strictEqual(stories.filter((s) => storyMatchesSearch(s, 'Space')).length, 1);
-    assert.strictEqual(stories.filter((s) => storyMatchesSearch(s, 'Layla')).length, 1);
-    assert.strictEqual(stories.filter((s) => storyMatchesSearch(s, 'Goat')).length, 1);
-    assert.strictEqual(stories.filter((s) => storyMatchesSearch(s, 'الصياد')).length, 1);
+    const fishRes = filterAndRankStories(stories, 'Fisherman');
+    assert.strictEqual(fishRes.length, 1, 'Fisherman should not match unrelated body text');
+    assert.strictEqual(fishRes[0].id, '2');
+
+    const goatRes = filterAndRankStories(stories, 'Goat');
+    assert.strictEqual(goatRes[0].id, '6', 'Title match for Goat must rank first ahead of body-only match');
+
+    assert.strictEqual(filterAndRankStories(stories, 'Space')[0].id, '3');
+    assert.strictEqual(filterAndRankStories(stories, 'Layla')[0].id, '4');
+    assert.strictEqual(filterAndRankStories(stories, 'الصياد')[0].id, '2');
   });
 
   await t.test('Task 5 & 6: shared legal entity config & localized role labels', () => {

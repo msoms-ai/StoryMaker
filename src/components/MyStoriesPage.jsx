@@ -272,7 +272,7 @@ export default function MyStoriesPage({ setCurrentView, setSelectedStoryId }) {
                     {story.generationStatus === 'failed' && (
                       <div className="mt-2 p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-[11px] text-rose-600 dark:text-rose-400 space-y-1">
                         <p className="font-bold">
-                          {lang === 'ar' ? 'فشل التوليد — يمكنك إعادة المحاولة بدون خصم رصيد إضافي' : 'Generation failed — retry without extra charge'}
+                          {lang === 'ar' ? 'فشل التوليد — يمكنك إعادة المحاولة بدون خصم قصة إضافية' : 'Generation failed — retry without extra charge'}
                         </p>
                         {story.generationError && <p className="line-clamp-2">{story.generationError}</p>}
                         {story.generationErrorId && <p className="font-mono text-[10px]">ID: {story.generationErrorId}</p>}

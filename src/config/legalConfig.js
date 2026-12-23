@@ -22,8 +22,8 @@ export const LEGAL_ENTITY = {
   },
   emails: {
     support: 'support@msoms.ai',
-    feedback: 'feedback@msoms.ai',
-    contact: 'contact_us@msoms.ai'
+    feedback: 'support@msoms.ai',
+    contact: 'support@msoms.ai'
   }
 };
 

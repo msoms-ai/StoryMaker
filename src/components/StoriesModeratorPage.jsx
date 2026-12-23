@@ -593,8 +593,8 @@ export default function StoriesModeratorPage({ setCurrentView, setSelectedStoryI
                 </li>
                 <li>
                   {lang === 'ar'
-                    ? 'إذا كانت القصة استهلكت رصيداً من الحصة، فسيتم استرجاع الرصيد للمؤلف.'
-                    : 'Story creation credit will be refunded to the author if applicable.'}
+                    ? 'إذا كانت القصة استهلكت قصة من الحصة، فسيتم إعادتها إلى حساب المؤلف.'
+                    : 'One story will be returned to the author if applicable.'}
                 </li>
               </ul>
             </div>
