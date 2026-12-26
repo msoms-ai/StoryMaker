@@ -15,7 +15,7 @@ export function normalizeSearchText(value) {
 const BILINGUAL_TITLE_ALIASES = {
   fisherman: ['صياد', 'سمكه'],
   space: ['فضاء', 'فضائي', 'كوكب', 'قمر', 'نجوم'],
-  layla: ['ليلي', 'ليلا'],
+  layla: ['ليلي', 'ليلا', 'لايلا', 'لولا'],
   goat: ['عنزه', 'ماعز', 'جدي'],
   turtle: ['سلحفاه'],
   star: ['نجمه', 'نجم'],

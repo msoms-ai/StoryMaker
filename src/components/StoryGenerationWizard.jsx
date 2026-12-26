@@ -7,7 +7,7 @@ import { getCategoryIconComponent } from '../categoryIcons';
 
 export default function StoryGenerationWizard({ setCurrentView, setSelectedStoryId }) {
   const { lang, t } = useLanguage();
-  const { user, refreshUser, updateProfile } = useAuth();
+  const { user, token, loading: authLoading, refreshUser, updateProfile, openAuthModal } = useAuth();
   
   const [step, setStep] = useState(() => parseInt(sessionStorage.getItem('wizard_step')) || 0);
   const [wizardMode, setWizardMode] = useState(() => sessionStorage.getItem('wizard_mode') || '');
@@ -197,9 +197,13 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
     const timeoutId = setTimeout(() => controller.abort(), 110000);
 
     try {
+      const authToken = token || localStorage.getItem('qisas_token');
       const res = await fetch('/api/stories/plan', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(authToken ? { Authorization: `Bearer ${authToken}` } : {})
+        },
         signal: controller.signal,
         body: JSON.stringify({
           title: storyName,
@@ -276,7 +280,10 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
 
     pollIntervalRef.current = setInterval(async () => {
       try {
-        const statusRes = await fetch(`/api/stories/status/${pollQueryId}`);
+        const authToken = token || localStorage.getItem('qisas_token');
+        const statusRes = await fetch(`/api/stories/status/${pollQueryId}`, {
+          headers: authToken ? { Authorization: `Bearer ${authToken}` } : {}
+        });
         const statusData = await statusRes.json().catch(() => ({}));
 
         if (!statusRes.ok || !statusData.success) {
@@ -542,6 +549,49 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
   };
 
   const progressPercent = Math.round((genProgressIndex / totalGenSlides) * 100);
+
+  if (authLoading) {
+    return (
+      <div className="max-w-3xl mx-auto px-4 py-16">
+        <div className="glass-panel p-10 rounded-3xl space-y-4 animate-pulse">
+          <div className="h-8 w-56 rounded bg-slate-200 dark:bg-slate-800 mx-auto" />
+          <div className="h-32 rounded-2xl bg-slate-200 dark:bg-slate-800" />
+        </div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div className={`max-w-md mx-auto my-16 p-8 text-center glass-panel rounded-3xl space-y-5 ${lang === 'ar' ? 'font-arabic' : ''}`}>
+        <Lock className="w-12 h-12 text-amber-500 mx-auto" />
+        <h2 className="text-2xl font-black text-slate-900 dark:text-white">
+          {lang === 'ar' ? 'يرجى تسجيل الدخول لإنشاء قصة' : 'Sign In Required to Create Stories'}
+        </h2>
+        <p className="text-sm text-slate-500 dark:text-slate-400">
+          {lang === 'ar'
+            ? 'إنشاء القصص بالذكاء الاصطناعي متاح للمستخدمين المسجلين فقط بموافقة ولي الأمر أو المعلم.'
+            : 'AI story creation is available exclusively to signed-in adult account holders (parents, guardians, and teachers).'}
+        </p>
+        <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+          <button
+            type="button"
+            onClick={() => openAuthModal && openAuthModal('login')}
+            className="px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-sm shadow-md"
+          >
+            {lang === 'ar' ? 'تسجيل الدخول / إنشاء حساب' : 'Sign In / Sign Up'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setCurrentView('landing')}
+            className="px-5 py-2.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-100 font-bold text-sm"
+          >
+            {lang === 'ar' ? 'العودة للرئيسية' : 'Go Home'}
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-4xl mx-auto px-4 py-8">
@@ -848,9 +898,13 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
                 setIsGeneratingText(true);
                 setStep(11);
                 try {
+                  const authToken = token || localStorage.getItem('qisas_token');
                   const res = await fetch('/api/stories/generate-text', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: {
+                      'Content-Type': 'application/json',
+                      ...(authToken ? { Authorization: `Bearer ${authToken}` } : {})
+                    },
                     body: JSON.stringify({
                       title: storyName, category: selectedCategory, characters: charactersList,
                       mainIdea, events: eventsText, location: locationText, timePeriod,
@@ -1137,8 +1191,10 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
                   formData.append('file', file);
 
                   try {
+                    const authToken = token || localStorage.getItem('qisas_token');
                     const res = await fetch('/api/upload', {
                       method: 'POST',
+                      headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
                       body: formData
                     });
                     const data = await res.json();

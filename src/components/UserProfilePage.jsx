@@ -357,7 +357,11 @@ export default function UserProfilePage({ setCurrentView }) {
                 {user.role === 'Admin' ? '∞' : user.freeStoriesLeft}
               </span>
               <span className="text-xs text-slate-400 block mt-1">
-                {lang === 'ar' ? 'قصة متبقية' : 'stories left'}
+                {user.role === 'Admin'
+                  ? (lang === 'ar' ? 'قصص غير محدودة' : 'unlimited')
+                  : (lang === 'ar'
+                      ? (user.freeStoriesLeft === 1 ? 'قصة واحدة متبقية' : 'قصص متبقية')
+                      : (user.freeStoriesLeft === 1 ? 'story left' : 'stories left'))}
               </span>
               {(user.role === 'Story Creator' || user.role === 'Story Reader') && (
                 <button

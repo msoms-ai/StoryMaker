@@ -20,6 +20,7 @@ import multer from 'multer';
 import { documentFileFilter, teacherProofFileFilter, sanitizePromptInput, sanitizePathSegment, createRateLimiter } from './securityGuards.js';
 import { sqliteDB, readDB, writeDB } from './sqliteDatabase.js';
 import { getPublishedPublicStats, canUserAccessStory } from './publicStats.js';
+import { PACKAGES_CATALOG } from './packagesConfig.js';
 
 try {
   startWorker(processStoryGeneration);
@@ -1320,11 +1321,14 @@ app.post('/api/user/request-story-maker', authenticateUser, teacherIdUpload.sing
 // 3. SUBSCRIPTION PACKAGES & ZIINA PAYMENT GATEWAY
 // -------------------------------------------------------------
 
-const PACKAGES = [
-  { id: 'pack_20', storiesCount: 20, price: 29, currency: 'AED', name: { ar: 'باقة الانطلاق', en: 'Starter Pack' } },
-  { id: 'pack_50', storiesCount: 50, price: 59, currency: 'AED', name: { ar: 'باقة المعلم المبدع', en: 'Creative Teacher Pack' }, popular: true },
-  { id: 'pack_100', storiesCount: 100, price: 99, currency: 'AED', name: { ar: 'باقة المدارس والمؤسسات', en: 'Schools & Institutions Pack' } }
-];
+const PACKAGES = PACKAGES_CATALOG.map((p) => ({
+  id: p.id,
+  storiesCount: p.storiesCount,
+  price: p.price,
+  currency: p.currency,
+  name: p.title,
+  popular: p.popular
+}));
 
 const ZIINA_API_BASE_URL = 'https://api-v2.ziina.com/api';
 
@@ -2068,7 +2072,7 @@ app.delete('/api/admin/categories/:id', authenticateUser, requireRole('Admin'), 
 // -------------------------------------------------------------
 
 // POST /api/upload - Extract text from PDF / TXT files with Gemini Vision OCR fallback
-app.post('/api/upload', (req, res) => {
+app.post('/api/upload', authenticateUser, (req, res) => {
   upload.single('file')(req, res, async (uploadErr) => {
     if (uploadErr) {
       return res.status(400).json({ success: false, message: uploadErr.message });
@@ -2280,7 +2284,7 @@ app.delete('/api/stories/:id', authenticateUser, (req, res) => {
 });
 
 // POST /api/stories/plan - Step 4: AI Analysis & Verbatim Breakdown
-app.post('/api/stories/plan', async (req, res) => {
+app.post('/api/stories/plan', authenticateUser, async (req, res) => {
   const { title, category, sourceText, lang, comments, userId } = req.body;
   if (!title && !sourceText) {
     return res.status(400).json({ success: false, message: 'Story title or content required' });
@@ -2352,7 +2356,7 @@ app.post('/api/stories/plan', async (req, res) => {
 });
 
 // POST /api/stories/generate-text - AI Story Generation from scratch
-app.post('/api/stories/generate-text', async (req, res) => {
+app.post('/api/stories/generate-text', authenticateUser, async (req, res) => {
   const { title, category, characters, mainIdea, events, location, timePeriod, moral, outcome, languageDifficulty, grammarFocus, vocabList, fixedLines, lang } = req.body;
 
   // Crucial Requirement: Sanitize all inputs heavily on the backend
@@ -2416,7 +2420,7 @@ app.post('/api/stories/generate-text', async (req, res) => {
 });
 
 // 1. POST /api/stories/start-generation
-app.post('/api/stories/start-generation', async (req, res) => {
+app.post('/api/stories/start-generation', authenticateUser, async (req, res) => {
   const { title, planData, settings } = req.body;
   if (!planData || !Array.isArray(planData.slides) || planData.slides.length === 0) {
     return res.status(400).json({
@@ -2571,7 +2575,7 @@ app.post('/api/stories/:id/retry-generation', authenticateUser, async (req, res)
 });
 
 // GET /api/stories/status/:storyId
-app.get('/api/stories/status/:storyId', async (req, res) => {
+app.get('/api/stories/status/:storyId', authenticateUser, async (req, res) => {
   const rawId = req.params.storyId;
   const decodedId = decodeURIComponent(rawId);
   try {
@@ -2587,7 +2591,7 @@ app.get('/api/stories/status/:storyId', async (req, res) => {
 });
 
 // 2. POST /api/stories/generate-slide-image
-app.post('/api/stories/generate-slide-image', async (req, res) => {
+app.post('/api/stories/generate-slide-image', authenticateUser, async (req, res) => {
   const { folderName, slideIndex, slideText, storyTitle, category, characters, lang, userFeedback, artStyle } = req.body;
   const imgDir = path.join(STORIES_DIR, folderName, 'story_images');
 
@@ -2614,7 +2618,7 @@ app.post('/api/stories/generate-slide-image', async (req, res) => {
 });
 
 // 3. POST /api/stories/generate-slide-voice
-app.post('/api/stories/generate-slide-voice', async (req, res) => {
+app.post('/api/stories/generate-slide-voice', authenticateUser, async (req, res) => {
   const { folderName, slideIndex, slideText, lang, voiceGender } = req.body;
   const voiceDir = path.join(STORIES_DIR, folderName, 'story_voice');
 
@@ -2637,7 +2641,7 @@ app.post('/api/stories/generate-slide-voice', async (req, res) => {
 });
 
 // 4. POST /api/stories/finalize-generation
-app.post('/api/stories/finalize-generation', async (req, res) => {
+app.post('/api/stories/finalize-generation', authenticateUser, async (req, res) => {
   const { storyId, folderName, title, category, lang, slides, comments, userId, isAiGenerated } = req.body;
   const db = readDB();
 

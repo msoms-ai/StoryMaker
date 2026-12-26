@@ -370,22 +370,29 @@ export default function MyStoriesPage({ setCurrentView, setSelectedStoryId }) {
                     )}
 
                     {confirmDeleteId === story.id ? (
-                      <div className="flex items-center gap-1.5 w-full pt-2">
-                        <button
-                          type="button"
-                          disabled={busyId === story.id}
-                          onClick={() => handleDelete(story)}
-                          className="flex-1 py-2 px-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs"
-                        >
-                          {busyId === story.id ? '...' : (lang === 'ar' ? 'تأكيد الحذف' : 'Confirm Delete')}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteId(null)}
-                          className="py-2 px-3 rounded-xl bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs"
-                        >
-                          {lang === 'ar' ? 'إلغاء' : 'Cancel'}
-                        </button>
+                      <div className="w-full pt-2 space-y-2">
+                        <p className="text-[11px] font-bold text-rose-600 dark:text-rose-400">
+                          {lang === 'ar'
+                            ? 'هل أنت متأكد؟ سيتم حذف القصة نهائياً ولا يمكن التراجع.'
+                            : 'Are you sure? Permanent deletion — cannot be undone.'}
+                        </p>
+                        <div className="flex items-center gap-1.5 w-full">
+                          <button
+                            type="button"
+                            disabled={busyId === story.id}
+                            onClick={() => handleDelete(story)}
+                            className="flex-1 py-2 px-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs"
+                          >
+                            {busyId === story.id ? '...' : (lang === 'ar' ? 'تأكيد الحذف النهائي' : 'Confirm Permanent Delete')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="py-2 px-3 rounded-xl bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs"
+                          >
+                            {lang === 'ar' ? 'إلغاء' : 'Cancel'}
+                          </button>
+                        </div>
                       </div>
                     ) : (
                       <button

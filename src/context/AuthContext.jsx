@@ -24,6 +24,28 @@ export function AuthProvider({ children }) {
     }
   }, [settings?.arabicFont]);
 
+  // Re-validate session on bfcache restore (Back/Forward) or cross-tab sign-out (Task 3)
+  useEffect(() => {
+    const syncAuthFromStorage = () => {
+      const storedToken = localStorage.getItem('qisas_token') || null;
+      if (!storedToken) {
+        setToken(null);
+        setUser(null);
+      } else if (storedToken !== token) {
+        setToken(storedToken);
+      }
+    };
+    const onPageShow = (e) => {
+      if (e.persisted) syncAuthFromStorage();
+    };
+    window.addEventListener('pageshow', onPageShow);
+    window.addEventListener('storage', syncAuthFromStorage);
+    return () => {
+      window.removeEventListener('pageshow', onPageShow);
+      window.removeEventListener('storage', syncAuthFromStorage);
+    };
+  }, [token]);
+
   // Fetch current user from token on mount
   useEffect(() => {
     fetchSettings();
@@ -161,6 +183,11 @@ export function AuthProvider({ children }) {
 
   const logout = () => {
     localStorage.removeItem('qisas_token');
+    try {
+      Object.keys(sessionStorage).forEach((k) => {
+        if (k.startsWith('wizard_')) sessionStorage.removeItem(k);
+      });
+    } catch {}
     setToken(null);
     setUser(null);
   };

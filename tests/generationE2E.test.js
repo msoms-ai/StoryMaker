@@ -5,6 +5,7 @@ import { normalizeSearchText, resolveStoryAgeGroup, filterAndRankStories } from 
 import { getPublishedPublicStats, canUserAccessStory } from '../publicStats.js';
 import { createRateLimiter } from '../securityGuards.js';
 import { LEGAL_ENTITY, formatRoleLabel } from '../src/config/legalConfig.js';
+import { PACKAGES_CATALOG, formatStoryCountLabel } from '../packagesConfig.js';
 
 test('Golden Story Lifecycle, Draft Recovery & Library Filters', async (t) => {
   await t.test('persists draft on generation start, records failure, and recovers on retry without double charge', () => {
@@ -220,20 +221,48 @@ test('Golden Story Lifecycle, Draft Recovery & Library Filters', async (t) => {
       "app.post('/api/stories/:id/quiz/submit', authenticateUser",
       "app.post('/api/stories/:id/generate-video', authenticateUser",
       "app.post('/api/reading-coach/evaluate', authenticateUser",
-      "app.post('/api/stories/:id/branches/generate-choices', authenticateUser"
+      "app.post('/api/stories/:id/branches/generate-choices', authenticateUser",
+      "app.post('/api/upload', authenticateUser",
+      "app.post('/api/stories/plan', authenticateUser",
+      "app.post('/api/stories/generate-text', authenticateUser",
+      "app.post('/api/stories/start-generation', authenticateUser",
+      "app.get('/api/stories/status/:storyId', authenticateUser",
+      "app.post('/api/stories/generate-slide-image', authenticateUser",
+      "app.post('/api/stories/generate-slide-voice', authenticateUser",
+      "app.post('/api/stories/finalize-generation', authenticateUser"
     ]) {
       assert.ok(serverSrc.includes(route), `Route must enforce authenticateUser: ${route}`);
     }
 
-    // Verify guest (no token) gets 401 and signed-in user (valid JWT) passes
+    // Verify guest (no token) gets 401 + no-store headers and signed-in user (valid JWT) passes
     let guestStatus = 200;
-    authenticateUser({ headers: {} }, { status(c) { guestStatus = c; return { json() {} }; } }, () => {});
+    const headersSet = {};
+    const mockRes = (onStatus) => ({
+      setHeader(k, v) { headersSet[k] = v; },
+      status(c) { if (onStatus) onStatus(c); return { json() {} }; }
+    });
+    authenticateUser({ headers: {} }, mockRes((c) => { guestStatus = c; }), () => {});
     assert.strictEqual(guestStatus, 401);
+    assert.ok(String(headersSet['Cache-Control']).includes('no-store'), 'Auth responses must set Cache-Control: no-store');
 
     const token = generateToken({ id: 'u_test', email: 'test@example.com', role: 'Story Creator' });
     let nextCalled = false;
-    authenticateUser({ headers: { authorization: `Bearer ${token}` } }, { status() { return { json() {} }; } }, () => { nextCalled = true; });
+    authenticateUser({ headers: { authorization: `Bearer ${token}` } }, mockRes(), () => { nextCalled = true; });
     assert.strictEqual(nextCalled, true);
+  });
+
+  await t.test('Task 4 (Dec 26): EN/AR package parity & singular/plural story grammar', () => {
+    assert.strictEqual(PACKAGES_CATALOG.length, 3);
+    for (const pkg of PACKAGES_CATALOG) {
+      assert.ok(pkg.title.ar && pkg.title.en, `Package ${pkg.id} must have both AR and EN titles`);
+      assert.strictEqual(pkg.expires, false, `Package ${pkg.id} must have no expiration`);
+      assert.strictEqual(pkg.hasFreeTrial, false, `Package ${pkg.id} must have no Free Trial`);
+      assert.ok(pkg.features.every((f) => f.ar && f.en), `All features in ${pkg.id} must be bilingual`);
+    }
+    assert.strictEqual(formatStoryCountLabel(1, 'en'), '1 story');
+    assert.strictEqual(formatStoryCountLabel(2, 'en'), '2 stories');
+    assert.strictEqual(formatStoryCountLabel(1, 'ar'), 'قصة واحدة');
+    assert.strictEqual(formatStoryCountLabel(2, 'ar'), 'قصتان');
   });
 
   await t.test('Burst test: guest rate limiter blocks with 429 after max requests', () => {

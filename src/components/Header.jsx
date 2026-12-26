@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
 import { formatRoleLabel } from '../config/legalConfig';
+import { formatStoryCountLabel } from '../../packagesConfig';
 import { BookOpen, Moon, Sun, Globe, Sparkles, User, LogIn, LogOut, ShieldCheck, Settings, CreditCard, ChevronDown, SlidersHorizontal, BookCheck, HelpCircle } from 'lucide-react';
 
 export default function Header({ currentView, setCurrentView }) {
@@ -122,7 +123,7 @@ export default function Header({ currentView, setCurrentView }) {
                     {user.firstName || user.email.split('@')[0]}
                   </div>
                   <div className="text-[10px] text-amber-600 dark:text-amber-400 font-bold">
-                    {user.role === 'Admin' ? (lang === 'ar' ? 'مدير' : 'Admin') : (lang === 'ar' ? `${freeStoriesCount} قصة` : `${freeStoriesCount} stories`)}
+                    {user.role === 'Admin' ? (lang === 'ar' ? 'مدير' : 'Admin') : formatStoryCountLabel(freeStoriesCount, lang)}
                   </div>
                 </div>
                 <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
