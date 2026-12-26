@@ -477,11 +477,11 @@ function initDatabase() {
 
 initDatabase();
 
-// Restore story 98243 original title if inadvertently renamed during verification (Task 5)
+// Restore story 98243 original title if inadvertently renamed/overwritten during verification (Task 5)
 try {
   const db98243 = readDB();
   const s98243 = (db98243.stories || []).find((s) => String(s.id) === '98243');
-  if (s98243 && s98243.title === 'اختبار التحقق 21 ديسمبر') {
+  if (s98243 && s98243.title !== 'نور والنجمة الصغيرة') {
     s98243.title = 'نور والنجمة الصغيرة';
     s98243.name = { ar: 'نور والنجمة الصغيرة', en: 'نور والنجمة الصغيرة' };
     writeDB(db98243);
@@ -2430,7 +2430,11 @@ app.post('/api/stories/start-generation', authenticateUser, async (req, res) => 
     });
   }
 
-  const currentStoryId = (Date.now() % 100000).toString().padStart(4, '0');
+  const existingIds = new Set((readDB().stories || []).map((s) => String(s.id)));
+  let currentStoryId = (Date.now() % 100000).toString().padStart(4, '0');
+  while (existingIds.has(currentStoryId)) {
+    currentStoryId = ((Number(currentStoryId) + 1) % 100000).toString().padStart(4, '0');
+  }
   let sanitizedTitle = (title || 'New_Story').replace(/[^a-zA-Z0-9_\u0600-\u06FF\s-]/g, '').trim().replace(/\s+/g, '_') || 'New_Story';
   let folderName = `[ID#${currentStoryId}]_${sanitizedTitle}`;
   let storyFolderPath = path.join(STORIES_DIR, folderName);
@@ -2647,13 +2651,14 @@ app.post('/api/stories/finalize-generation', authenticateUser, async (req, res) 
 
   const isArabic = lang === 'ar' || /[\u0600-\u06FF]/.test(title);
 
+  const existingStory = (db.stories || []).find((s) => String(s.id) === String(storyId));
   let authorName = 'فريق قصص';
   if (userId) {
     const user = db.users.find(u => u.id === userId);
     if (user) {
       authorName = `${user.firstName} ${user.lastName}`.trim() || user.email;
-      // Deduct 1 story if not already deducted
-      if (user.role !== 'Admin' && user.freeStoriesLeft > 0) {
+      // Idempotent deduction: only deduct if not already deducted for this storyId
+      if (!existingStory?.creditDeducted && user.role !== 'Admin' && user.freeStoriesLeft > 0) {
         user.freeStoriesLeft--;
       }
     }
@@ -2672,6 +2677,7 @@ app.post('/api/stories/finalize-generation', authenticateUser, async (req, res) 
     slidesCount: slides.length,
     isAiGenerated: Boolean(isAiGenerated === true || isAiGenerated === 'true'),
     status: 'draft',
+    creditDeducted: true,
     authorId: userId || null,
     authorName,
     readProgress: { currentSlide: 0, completed: false },

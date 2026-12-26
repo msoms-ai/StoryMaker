@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useLanguage } from '../context/LanguageContext';
 import HumanCheck from './HumanCheck';
 import { LEGAL_ENTITY } from '../config/legalConfig';
+import { PACKAGES_CATALOG } from '../../packagesConfig';
 import { Info, ShieldCheck, HeartHandshake, PhoneCall, ArrowRight, ArrowLeft, Send, CheckCircle2, BookOpen, Users, Sparkles, AlertTriangle } from 'lucide-react';
 
 function EmailBadge({ email, className = '' }) {
@@ -640,7 +641,14 @@ export function TermsPage({ setCurrentView }) {
               </p>
               <h3 className="text-lg font-black text-slate-900 dark:text-white">3. باقات القصص والقصص المتاحة</h3>
               <p>
-                تُباع الباقات بعدد القصص: باقة الانطلاق (20 قصة / 29 درهم)، باقة المعلم المبدع (50 قصة / 59 درهم)، وباقة المدارس والمؤسسات (100 قصة / 99 درهم) كشراء لمرة واحدة بدون انتهاء صلاحية، عبر بوابة Ziina. تُخصم قصة واحدة مرة واحدة فقط عند اكتمال التوليد بنجاح (سواء حفظتها كمسودة أو خاصة أو نشرتها)؛ ولا يتم خصم أي قصة عند فشل التوليد.
+                تُباع الباقات بعدد القصص:{' '}
+                {PACKAGES_CATALOG.map((p, i) => (
+                  <React.Fragment key={p.id}>
+                    {i > 0 && (i === PACKAGES_CATALOG.length - 1 ? '، و' : '، ')}
+                    {`${p.title.ar} (${p.storiesCount} قصة / ${p.price} درهم)`}
+                  </React.Fragment>
+                ))}{' '}
+                كشراء لمرة واحدة بدون انتهاء صلاحية، عبر بوابة Ziina. تُخصم قصة واحدة مرة واحدة فقط عند اكتمال التوليد بنجاح (سواء حفظتها كمسودة أو خاصة أو نشرتها)؛ ولا يتم خصم أي قصة عند فشل التوليد.
               </p>
               <h3 className="text-lg font-black text-slate-900 dark:text-white">4. الجهة المشغلة والقانون الواجب التطبيق</h3>
               <p>
@@ -659,7 +667,14 @@ export function TermsPage({ setCurrentView }) {
               </p>
               <h3 className="text-lg font-black text-slate-900 dark:text-white">3. Story Packs & Balance</h3>
               <p>
-                Story packs — Starter Pack (20 stories / AED 29), Creative Teacher Pack (50 stories / AED 59), and Schools & Institutions Pack (100 stories / AED 99) — are one-time purchases with no expiration, processed via Ziina. One story is deducted once upon successful generation completion (whether kept as draft, saved as private, or published); failed generations never deduct from your balance.
+                Story packs —{' '}
+                {PACKAGES_CATALOG.map((p, i) => (
+                  <React.Fragment key={p.id}>
+                    {i > 0 && (i === PACKAGES_CATALOG.length - 1 ? ', and ' : ', ')}
+                    {`${p.title.en} (${p.storiesCount} stories / ${p.currency} ${p.price})`}
+                  </React.Fragment>
+                ))}{' '}
+                — are one-time purchases with no expiration, processed via Ziina. One story is deducted once upon successful generation completion (whether kept as draft, saved as private, or published); failed generations never deduct from your balance.
               </p>
               <h3 className="text-lg font-black text-slate-900 dark:text-white">4. Operator & Governing Law</h3>
               <p>

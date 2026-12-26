@@ -52,6 +52,8 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
   const [isGenerating, setIsGenerating] = useState(false);
   const [genError, setGenError] = useState(null);
   const [confirmSpend, setConfirmSpend] = useState(false);
+  const [confirmInitialSpend, setConfirmInitialSpend] = useState(false);
+  const isStartingRef = useRef(false);
   const pollIntervalRef = useRef(null);
   const [draftStory, setDraftStory] = useState(() => {
     const d = sessionStorage.getItem('wizard_draftStory');
@@ -359,6 +361,8 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
   };
 
   const handleApprovePlanStartFullGeneration = async () => {
+    if (isStartingRef.current) return;
+    isStartingRef.current = true;
     if (pollIntervalRef.current) {
       clearInterval(pollIntervalRef.current);
       pollIntervalRef.current = null;
@@ -422,6 +426,8 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
         errorId: null,
         creditDeducted: false
       });
+    } finally {
+      isStartingRef.current = false;
     }
   };
 
@@ -547,6 +553,62 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
       }, 1500);
     }
   };
+
+  const isAdminUser = user?.role === 'Admin';
+  const currentBalance = user?.freeStoriesLeft ?? 0;
+  const remainingAfterGen = Math.max(0, currentBalance - 1);
+  const hasZeroBalance = !isAdminUser && currentBalance <= 0;
+
+  const renderPreGenerationCostPanel = () => (
+    <div className="p-4 rounded-2xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 space-y-3 mt-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+        <span className="font-bold text-slate-800 dark:text-slate-200">
+          {isAdminUser
+            ? (lang === 'ar'
+                ? 'التكلفة: 1 قصة · قصصك المتاحة: غير محدود'
+                : 'Cost: 1 story · Your balance: Unlimited')
+            : (lang === 'ar'
+                ? `التكلفة: 1 قصة · قصصك المتاحة: ${currentBalance} · المتبقي بعد الإنشاء: ${remainingAfterGen}`
+                : `Cost: 1 story · Your balance: ${currentBalance} · Remaining after: ${remainingAfterGen}`)}
+        </span>
+      </div>
+      <p className="text-xs text-slate-500 dark:text-slate-400">
+        {lang === 'ar'
+          ? 'تُخصم قصة واحدة مرة واحدة فقط عند اكتمال التوليد بنجاح. في حال الفشل أو الإلغاء لا يتم خصم أي قصة.'
+          : '1 story is deducted once upon successful completion. No story is deducted on failure or cancellation.'}
+      </p>
+      {hasZeroBalance ? (
+        <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs font-bold flex items-center justify-between gap-2">
+          <span>
+            {lang === 'ar'
+              ? 'لا توجد قصص متاحة في حسابك (0). يرجى شراء باقة للمتابعة.'
+              : 'You have 0 stories remaining. Please purchase a story pack to continue.'}
+          </span>
+          <button
+            type="button"
+            onClick={() => setCurrentView('pricing')}
+            className="px-3 py-1.5 rounded-lg bg-rose-600 text-white font-bold shrink-0"
+          >
+            {lang === 'ar' ? 'عرض الباقات' : 'View Packages'}
+          </button>
+        </div>
+      ) : (
+        <label className="flex items-center gap-2.5 cursor-pointer text-xs font-bold text-slate-700 dark:text-slate-300">
+          <input
+            type="checkbox"
+            checked={confirmInitialSpend}
+            onChange={(e) => setConfirmInitialSpend(e.target.checked)}
+            className="w-4 h-4 accent-amber-500 rounded"
+          />
+          <span>
+            {lang === 'ar'
+              ? 'أفهم أنه سيتم خصم قصة واحدة عند اكتمال الإنشاء بنجاح'
+              : 'I understand 1 story will be deducted on successful completion'}
+          </span>
+        </label>
+      )}
+    </div>
+  );
 
   const progressPercent = Math.round((genProgressIndex / totalGenSlides) * 100);
 
@@ -887,6 +949,8 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
             </span>
           </div>
 
+          {renderPreGenerationCostPanel()}
+
           <div className="flex justify-end pt-4 mt-4 border-t border-slate-200 dark:border-slate-800">
             <button
               onClick={async () => {
@@ -894,6 +958,7 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
                   setCategoryValidationError(lang === 'ar' ? 'يرجى اختيار تصنيف القصة أولاً.' : 'Please select a story category first.');
                   return;
                 }
+                if (hasZeroBalance || !confirmInitialSpend) return;
                 setCategoryValidationError('');
                 setIsGeneratingText(true);
                 setStep(11);
@@ -927,8 +992,12 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
                   setIsGeneratingText(false);
                 }
               }}
-              disabled={isGeneratingText || !storyName}
-              className="px-8 py-3.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold transition-all shadow-lg flex items-center gap-2"
+              disabled={isGeneratingText || !storyName || !confirmInitialSpend || hasZeroBalance}
+              className={`px-8 py-3.5 rounded-xl text-white font-bold transition-all shadow-lg flex items-center gap-2 ${
+                isGeneratingText || !storyName || !confirmInitialSpend || hasZeroBalance
+                  ? 'bg-slate-400 cursor-not-allowed opacity-60'
+                  : 'bg-amber-500 hover:bg-amber-600'
+              }`}
             >
               <Wand2 className="w-5 h-5"/>
               <span>{lang === 'ar' ? 'توليد القصة بالذكاء الاصطناعي' : 'Generate Story with AI'}</span>
@@ -1254,6 +1323,8 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
             </span>
           </div>
 
+          {renderPreGenerationCostPanel()}
+
           <div className="flex justify-between pt-4">
             <button
               onClick={() => setStep(2)}
@@ -1263,9 +1334,9 @@ export default function StoryGenerationWizard({ setCurrentView, setSelectedStory
             </button>
             <button
               onClick={() => handleAnalyzeText()}
-              disabled={isUploading || (inputMethod === 'paste' && !pastedText.trim()) || (inputMethod === 'upload' && !pastedText.trim())}
+              disabled={isUploading || !confirmInitialSpend || hasZeroBalance || (inputMethod === 'paste' && !pastedText.trim()) || (inputMethod === 'upload' && !pastedText.trim())}
               className={`px-8 py-3.5 rounded-xl text-white font-bold transition-all shadow-lg flex items-center gap-2 ${
-                isUploading || (inputMethod === 'paste' && !pastedText.trim()) || (inputMethod === 'upload' && !pastedText.trim())
+                isUploading || !confirmInitialSpend || hasZeroBalance || (inputMethod === 'paste' && !pastedText.trim()) || (inputMethod === 'upload' && !pastedText.trim())
                   ? 'bg-amber-300 cursor-not-allowed opacity-50'
                   : 'bg-amber-500 hover:bg-amber-600'
               }`}

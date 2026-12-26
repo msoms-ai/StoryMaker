@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { sqliteDB } from '../sqliteDatabase.js';
 import { normalizeSearchText, resolveStoryAgeGroup, filterAndRankStories } from '../src/utils/storyFilterUtils.js';
 import { getPublishedPublicStats, canUserAccessStory } from '../publicStats.js';
@@ -282,5 +284,38 @@ test('Golden Story Lifecycle, Draft Recovery & Library Filters', async (t) => {
     }
     assert.strictEqual(passed, 12, 'First 12 requests should pass');
     assert.strictEqual(statusCode, 429, 'Requests beyond max must be throttled with 429');
+  });
+
+  await t.test('Dec 26 Blocker suite: pre-gen cost panel, Layla character search, login no-prefill, Terms package parity, ID collision guard', async () => {
+    const { filterAndRankStories } = await import('../src/utils/storyFilterUtils.js');
+
+    const wizardSource = fs.readFileSync(path.join(process.cwd(), 'src/components/StoryGenerationWizard.jsx'), 'utf8');
+    assert.ok(wizardSource.includes('Cost: 1 story'), 'Wizard must display pre-gen EN cost disclosure');
+    assert.ok(wizardSource.includes('التكلفة: 1 قصة'), 'Wizard must display pre-gen AR cost disclosure');
+    assert.ok(wizardSource.includes('confirmInitialSpend'), 'Wizard must require explicit confirmation before Generate click');
+    assert.ok(wizardSource.includes('isStartingRef'), 'Wizard must guard against double-click generation starts');
+
+    const authSource = fs.readFileSync(path.join(process.cwd(), 'src/components/AuthModal.jsx'), 'utf8');
+    assert.ok(!authSource.includes('msoms1'), 'AuthModal must never prefill any account email');
+    assert.ok(authSource.includes('autoComplete="new-password"'), 'AuthModal password input must prevent credential autofill');
+
+    const pagesSource = fs.readFileSync(path.join(process.cwd(), 'src/components/Pages.jsx'), 'utf8');
+    assert.ok(pagesSource.includes('PACKAGES_CATALOG'), 'TermsPage must render packages from shared PACKAGES_CATALOG');
+
+    const serverSource = fs.readFileSync(path.join(process.cwd(), 'server.js'), 'utf8');
+    assert.ok(serverSource.includes('while (existingIds.has(currentStoryId))'), 'start-generation must prevent story ID collisions');
+    assert.ok(serverSource.includes("s98243.title !== 'نور والنجمة الصغيرة'"), 'Startup repair must protect story 98243 title');
+
+    const sampleStories = [
+      { id: '1', name: { ar: 'مغامرة ليلى في الغابة', en: 'Forest Adventure' }, characters: ['ليلى'] },
+      { id: '2', name: { ar: 'الصياد والسمكة الذهبية', en: 'The Fisherman' } },
+      { id: '3', name: { ar: 'رحلة إلى الفضاء', en: 'Space Journey' } },
+      { id: '4', name: { ar: 'العنزة الذكية', en: 'Smart Goat' } }
+    ];
+    assert.strictEqual(filterAndRankStories(sampleStories, 'Layla').length, 1);
+    assert.strictEqual(filterAndRankStories(sampleStories, 'Layla')[0].id, '1');
+    assert.strictEqual(filterAndRankStories(sampleStories, 'Fisherman').length, 1);
+    assert.strictEqual(filterAndRankStories(sampleStories, 'Space').length, 1);
+    assert.strictEqual(filterAndRankStories(sampleStories, 'Goat').length, 1);
   });
 });

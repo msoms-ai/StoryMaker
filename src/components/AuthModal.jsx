@@ -88,6 +88,9 @@ export default function AuthModal() {
 
   useEffect(() => {
     if (!authModalOpen) return;
+    setEmail('');
+    setPassword('');
+    setError('');
     const onKeyDown = (e) => {
       if (e.key === 'Escape') closeAuthModal();
     };
@@ -311,6 +314,7 @@ export default function AuthModal() {
               <div className="relative">
                 <input
                   type="email"
+                  name="qisas_login_email"
                   required
                   autoComplete="off"
                   value={email}
@@ -329,7 +333,9 @@ export default function AuthModal() {
               <div className="relative">
                 <input
                   type="password"
+                  name="qisas_login_password"
                   required
+                  autoComplete="new-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
@@ -429,7 +435,9 @@ export default function AuthModal() {
               <div className="relative">
                 <input
                   type="password"
+                  name="qisas_login_password"
                   required
+                  autoComplete="new-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
@@ -624,7 +632,9 @@ export default function AuthModal() {
               <div className="relative">
                 <input
                   type="password"
+                  name="qisas_login_password"
                   required
+                  autoComplete="new-password"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   placeholder="••••••••"

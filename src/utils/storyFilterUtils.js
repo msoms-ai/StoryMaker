@@ -15,7 +15,7 @@ export function normalizeSearchText(value) {
 const BILINGUAL_TITLE_ALIASES = {
   fisherman: ['صياد', 'سمكه'],
   space: ['فضاء', 'فضائي', 'كوكب', 'قمر', 'نجوم'],
-  layla: ['ليلي', 'ليلا', 'لايلا', 'لولا'],
+  layla: ['ليلى', 'ليلي', 'ليلا', 'لايلا', 'لولا'],
   goat: ['عنزه', 'ماعز', 'جدي'],
   turtle: ['سلحفاه'],
   star: ['نجمه', 'نجم'],
@@ -51,11 +51,16 @@ export function scoreStorySearchMatch(story, rawQuery) {
 
   if (titleText.includes(q)) return 120;
 
+  const characterNames = Array.isArray(story?.characters)
+    ? story.characters.map((c) => (typeof c === 'string' ? c : (c?.name || ''))).join(' ')
+    : (typeof story?.characters === 'string' ? story.characters : '');
+
   const tagsAndCat = normalizeSearchText(
     [
       ...(Array.isArray(story?.tags) ? story.tags : []),
       ...(Array.isArray(story?.keywords) ? story.keywords : []),
-      story?.category || ''
+      story?.category || '',
+      characterNames
     ].join(' ')
   );
 
